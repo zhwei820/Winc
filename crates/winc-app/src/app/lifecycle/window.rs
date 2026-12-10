@@ -268,6 +268,13 @@ impl App {
         self.window.fullscreen = fullscreen;
     }
 
+    /// 最大化窗口。
+    pub(crate) fn maximize(&self) {
+        if let Some(window) = &self.window.handle {
+            window.set_maximized(true);
+        }
+    }
+
     /// 让窗口进入全屏；macOS 上窗口独占一个桌面空间。
     pub(crate) fn enter_fullscreen(&mut self) {
         if let Some(window) = &self.window.handle {

@@ -1108,7 +1108,7 @@ impl Winc {
     ///
     /// 目录已经开在某个窗口里时切到那个窗口；关着的窗口（macOS 上关掉了最后一个窗口）先拿来用。
     /// 当前窗口处于全屏时，新窗口同样进入全屏。`cascade` 为真时新窗口相对当前窗口往右下错开，
-    /// 否则用目录记下的大小和位置。`token` 同 [`Self::open_targets`]。
+    /// 否则用目录记下的大小和位置。`cascade` 为真且带 `folder` 时窗口最大化（恢复会话不算）。`token` 同 [`Self::open_targets`]。
     fn new_window(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -1143,6 +1143,7 @@ impl Winc {
             .iter()
             .find(|s| s.app.window.hidden)
             .map(|s| s.key);
+        let maximized = cascade && folder.is_some();
         if let Some(key) = hidden {
             if let Some(app) = self.by_key(key) {
                 match &folder {
@@ -1151,6 +1152,9 @@ impl Winc {
                 }
                 app.set_activation(token);
                 app.raise();
+                if maximized {
+                    app.maximize();
+                }
                 if fullscreen {
                     app.enter_fullscreen();
                 }
@@ -1200,6 +1204,7 @@ impl Winc {
         app.backup.root = template.backup_root;
         app.opening.cascade = cascade;
         app.opening.fullscreen = fullscreen;
+        app.opening.maximized = maximized;
         self.add(key, app);
         self.activate(key);
         let app = self.by_key(key)?;

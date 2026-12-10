@@ -93,6 +93,8 @@ pub(crate) struct Opening {
     pub(crate) cascade: Option<((f64, f64), f64)>,
     /// 窗口创建并显示后是否进入全屏（来源窗口处于全屏时），使用一次。
     pub(crate) fullscreen: bool,
+    /// 窗口创建时是否最大化（新窗口里打开目录时），使用一次；不改变记下的还原大小。
+    pub(crate) maximized: bool,
     /// 窗口创建后首次空闲时是否打开启动终端，使用一次，见 `App::show_startup_view`。
     pub(crate) terminal: bool,
     /// 待使用的激活令牌（见 [`App::set_activation`]）。

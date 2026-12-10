@@ -48,6 +48,20 @@ impl ApplicationHandler<UserEvent> for App {
             })
         });
         let frame = cascade.or(saved);
+        let frame = if std::mem::take(&mut self.opening.maximized) {
+            Some(WindowFrame {
+                maximized: true,
+                ..frame.unwrap_or(WindowFrame {
+                    position: None,
+                    width: DEFAULT_WIDTH,
+                    height: DEFAULT_HEIGHT,
+                    scale: f64::from(scale),
+                    maximized: true,
+                })
+            })
+        } else {
+            frame
+        };
         let screens = screens(event_loop);
         let placed = frame.map_or_else(|| place_default(&screens), |f| place(&f, &screens));
         let (width, height) = (placed.width, placed.height);
