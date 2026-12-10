@@ -683,6 +683,11 @@ enum Drag {
         start_x: f32,
         start_width: f32,
     },
+    /// 拖动提交视图分支一组的上沿：按下时的纵坐标、这一组当时的高度。
+    CommitBranches {
+        start_y: f32,
+        start_h: f32,
+    },
     /// 拖动日志标签中分支面板的右边缘：按下时的横坐标、面板当时的宽度。
     LogBranches {
         start_x: f32,

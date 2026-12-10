@@ -32,6 +32,7 @@ use crate::view::*;
 mod others;
 use others::{draw_other_rows, draw_sections};
 mod actions;
+mod branches;
 mod header;
 mod names;
 use actions::*;
@@ -41,6 +42,7 @@ mod row;
 mod stash;
 mod worktrees;
 
+use branches::*;
 use header::*;
 pub(in crate::view) use history::draw_history_card;
 use history::*;
@@ -171,6 +173,9 @@ pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Opti
     }
     draw_worktrees(app, frame, &parts, &mut hits);
     draw_stashes(app, frame, &parts, &mut hits);
+    app.git.commit.branches_scroll =
+        (app.git.commit.branches_scroll).min(app.sidebar_branches_max_scroll());
+    draw_branches(app, frame, &parts, &mut hits);
     draw_undo(app, frame, &parts, &mut hits);
     let caret = draw_compose(app, frame, &parts, wrap, &mut hits);
     app.hits.commit = hits;

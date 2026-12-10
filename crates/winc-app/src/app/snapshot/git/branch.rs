@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::app::GitAnchor;
+use crate::app::git::branch::picker::BranchRow;
+use crate::app::git::commit::CommitTarget;
 
 /// 分支选择器测试用的仓库：`feature/login`、`feature/search`、`fix/one` 三个分支，当前在 `main`。
 fn picker_repo(name: &str, dark: bool) -> Option<(App, PathBuf)> {
@@ -401,4 +403,57 @@ fn deleting_a_branch_can_take_its_same_named_pair() {
     );
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&remote);
+}
+
+/// 提交视图最下面的分支一组：提交卡片紧跟在改动列表下面，分支一组在卡片下面占满剩下的高度；
+/// 点分支展开它的提交，点提交展开文件；收起这一组以后卡片回到视图底部。
+#[test]
+fn the_commit_view_lists_branches_below_the_card() {
+    let Some((mut app, root)) = picker_repo("git-sidebar-branches", false) else {
+        return;
+    };
+    std::fs::write(root.join("src/main.rs"), "fn changed() {}\n").unwrap();
+    app.git_refresh();
+    paint(&mut app);
+    let parts = app.commit_parts();
+    let (card, branches) = (parts.card.unwrap(), parts.branches.unwrap());
+    assert!(parts.list.bottom() <= card.y && card.bottom() <= branches.y);
+    assert!((branches.bottom() - app.layout.sidebar.bottom()).abs() < 0.5);
+
+    let row_of = |app: &App, name: &str| {
+        app.sidebar_branch_rows().iter().position(|r| match r {
+            BranchRow::Branch { index, .. } => app.git.branches[*index].name == name,
+            _ => false,
+        })
+    };
+    let main = row_of(&app, "main").unwrap();
+    app.press_commit(CommitTarget::BranchRow(main));
+    let rows = app.sidebar_branch_rows();
+    assert!(matches!(rows[main + 1], BranchRow::TreeCommit { .. }));
+    app.press_commit(CommitTarget::BranchRow(main + 1));
+    let rows = app.sidebar_branch_rows();
+    assert!(rows.iter().any(|r| matches!(r, BranchRow::TreeFile { .. })));
+
+    // 拖过上沿：用拖到的高度；太高时上面至少留一段，太矮时至少露出标题和两行。
+    let sidebar = app.commit_parts().branches.unwrap();
+    app.git.commit.branches_h = Some(200.0);
+    assert!((app.commit_parts().branches.unwrap().h - 200.0).abs() < 0.5);
+    app.git.commit.branches_h = Some(10_000.0);
+    let tall = app.commit_parts().branches.unwrap();
+    assert!(tall.h < sidebar.bottom() - app.commit_parts().header.y);
+    app.git.commit.branches_h = Some(0.0);
+    assert!(app.commit_parts().branches.unwrap().h > 0.0);
+    app.git.commit.branches_h = None;
+
+    app.press_commit(CommitTarget::Branches);
+    let parts = app.commit_parts();
+    let branches = parts.branches.unwrap();
+    assert!(parts.list.h > branches.h);
+    // 卡片下面是「上一次提交」一栏（没有时是一个边距），它的下沿就是分支一组的上沿。
+    let card = parts.card.unwrap();
+    let end = parts
+        .undo
+        .map_or(card.bottom() + 8.0, |(bar, ..)| bar.bottom());
+    assert!((end - branches.y).abs() < 0.5, "{end} {}", branches.y);
+    let _ = std::fs::remove_dir_all(&root);
 }

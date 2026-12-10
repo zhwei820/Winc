@@ -519,19 +519,9 @@ pub(crate) struct LogState {
     pub(crate) pills: crate::app::StatusMotion<LogPill>,
     /// 分支面板各行的缓存（见 [`App::log_branch_rows`]）：排它们用的分支、最近的分支、收起的
     /// 组和目录、标签、搜索（`needle` 处理过），以及排好的各行。
-    #[allow(clippy::type_complexity, reason = "缓存键就是这几项，单独起名反而难懂")]
-    pub(super) branch_rows: std::cell::RefCell<
-        Option<(
-            (
-                Vec<winc_editor::git::Branch>,
-                Vec<String>,
-                HashSet<(bool, String)>,
-                Vec<String>,
-                Vec<char>,
-            ),
-            Vec<BranchRow>,
-        )>,
-    >,
+    pub(super) branch_rows: branches::RowsCache,
+    /// 提交视图分支一组各行的缓存，同 `branch_rows`：两处同时显示时各用各的，不互相挤掉。
+    pub(super) sidebar_rows: branches::RowsCache,
     /// 分支面板打开、关闭的过渡：开始时露出的比例与时钟。
     pub(in crate::app) branches_motion: Option<(f32, crate::app::Clock)>,
     /// 提交详情栏打开、关闭的过渡：开始时露出的比例与时钟。
@@ -676,6 +666,7 @@ impl Default for LogState {
             branches_motion: None,
             details_motion: None,
             branch_rows: Default::default(),
+            sidebar_rows: Default::default(),
             pills: Default::default(),
             waiting: None,
             list_waiting: None,
@@ -1462,6 +1453,11 @@ impl App {
     /// 是否正在拖动列表与详情之间的分隔线。
     pub(crate) fn log_dividing(&self) -> bool {
         matches!(self.pointer.drag, crate::app::Drag::LogDivider { .. })
+    }
+
+    /// 是否正在拖动提交视图分支一组的上沿。
+    pub(crate) fn commit_branches_resizing(&self) -> bool {
+        matches!(self.pointer.drag, crate::app::Drag::CommitBranches { .. })
     }
 
     /// 是否正在拖动分支面板的右边缘。

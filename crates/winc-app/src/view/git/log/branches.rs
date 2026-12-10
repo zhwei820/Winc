@@ -172,6 +172,52 @@ pub(super) fn draw_branches(
     (content - area.h).max(0.0)
 }
 
+/// 在 `area` 里画提交视图分支一组的各行（[`App::sidebar_branch_rows`]），第一行的顶在
+/// `top`；`hovered` 是鼠标所在的行。返回各行的点击范围和行号。
+///
+/// 各行和日志的分支面板画法相同，只是没有拉取按钮，名字不伸出侧栏。
+pub(in crate::view) fn draw_tree_rows(
+    app: &App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    top: f32,
+    hovered: Option<usize>,
+) -> Vec<(Rect, usize)> {
+    let p = &*app.palette;
+    let lane = Lane {
+        names: &app.git.log.branch_names,
+        content: (area.x + 6.0 + ROW_PAD, area.w - 12.0 - 2.0 * ROW_PAD),
+        clip: area,
+        spill: None,
+    };
+    let mut hits = Vec::new();
+    for (i, row) in app.sidebar_branch_rows().iter().enumerate() {
+        let band = Rect::new(
+            area.x + 6.0,
+            top + i as f32 * BRANCH_ROW,
+            area.w - 12.0,
+            BRANCH_ROW,
+        );
+        if band.bottom() < area.y || band.y > area.bottom() {
+            continue;
+        }
+        let over = hovered == Some(i);
+        let line = BranchLine {
+            lane: &lane,
+            row: band,
+            hovered: over,
+            pullable: false,
+            pull_hovered: false,
+            color: row_color(p, false, false, over),
+            clip: area,
+            turned: None,
+        };
+        draw_branch_row(app, frame, row, &line);
+        hits.push((band.intersect(area), i));
+    }
+    hits
+}
+
 /// 分支行尾拉取按钮的宽度（逻辑像素）：与行高相称的方形图标按钮。
 const PULL_W: f32 = 22.0;
 
@@ -370,7 +416,14 @@ fn draw_branch_row(
             let depth = depth + 1;
             let icon = arrow_x(x, depth) + 10.0;
             let key = RowName::Dir(label.clone());
-            let out = draw_ref_name(app, frame, line, (key, true, (label, None)), (icon, depth), &[]);
+            let out = draw_ref_name(
+                app,
+                frame,
+                line,
+                (key, true, (label, None)),
+                (icon, depth),
+                &[],
+            );
             icons::folder(frame, (icon, (cy - 6.0).round()), true, p.folder, line.clip);
             out
         }
@@ -383,8 +436,8 @@ fn draw_branch_row(
             let depth = depth + 1;
             let icon = arrow_x(x, depth) + 10.0;
             let tree = &app.git.log.branch_tree;
-            let Some(changed) = (tree.commit(branch, *commit))
-                .and_then(|c| tree.file(&c.oid, *file))
+            let Some(changed) =
+                (tree.commit(branch, *commit)).and_then(|c| tree.file(&c.oid, *file))
             else {
                 return BranchOut::NONE;
             };
@@ -393,7 +446,14 @@ fn draw_branch_row(
             let letter = changed.change.letter().to_string();
             let ink = git_color(p, changed.change);
             let text = (name.as_str(), Some(letter.as_str()));
-            let out = draw_named(app, frame, line, (key, false, text, ink), (icon, depth), &[]);
+            let out = draw_named(
+                app,
+                frame,
+                line,
+                (key, false, text, ink),
+                (icon, depth),
+                &[],
+            );
             draw_file_icon(frame, p, (icon + 1.5, cy), &name, line.clip);
             out
         }

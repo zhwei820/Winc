@@ -157,9 +157,14 @@ impl App {
             } else {
                 CursorIcon::Default
             }
-        } else if matches!(self.pointer.drag, Drag::OutlineDivider { .. })
-            || self.pointer.hover == Hover::OutlineDivider
-        {
+        } else if matches!(
+            self.pointer.drag,
+            Drag::OutlineDivider { .. } | Drag::CommitBranches { .. }
+        ) || matches!(
+            self.pointer.hover,
+            Hover::OutlineDivider
+                | Hover::Commit(crate::app::git::commit::CommitTarget::BranchesEdge)
+        ) {
             CursorIcon::RowResize
         } else if let Some(axis) = self.pane_divider_axis() {
             match axis {

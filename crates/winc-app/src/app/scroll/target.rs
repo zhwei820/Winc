@@ -34,6 +34,8 @@ pub(crate) enum ScrollTarget {
     Commit,
     /// 提交视图中提交历史一组的各行。
     CommitHistory,
+    /// 提交视图的分支一组。
+    CommitBranches,
     /// 文件视图底部的大纲列表。
     Outline,
     /// 全局搜索的结果列表。
@@ -77,6 +79,7 @@ impl ScrollTarget {
                 | Self::Tabs
                 | Self::Commit
                 | Self::CommitHistory
+                | Self::CommitBranches
                 | Self::Outline
                 | Self::Results
                 | Self::Tree
@@ -182,6 +185,10 @@ impl App {
             && (self.history_rows_area()).is_some_and(|rows| rows.contains(x, y))
         {
             ScrollTarget::CommitHistory
+        } else if self.commit_shown()
+            && (self.sidebar_branch_rows_area()).is_some_and(|rows| rows.contains(x, y))
+        {
+            ScrollTarget::CommitBranches
         } else if self.outline_shown() && self.outline_list().contains(x, y) {
             ScrollTarget::Outline
         } else if self.panel_shown() && l.sidebar.contains(x, y) {
@@ -318,6 +325,7 @@ impl App {
             ScrollTarget::Picker
             | ScrollTarget::Commit
             | ScrollTarget::CommitHistory
+            | ScrollTarget::CommitBranches
             | ScrollTarget::Outline
             | ScrollTarget::Results
             | ScrollTarget::LogDetails
@@ -357,6 +365,7 @@ impl App {
             ScrollTarget::Tabs => Some(self.tabs.scroll),
             ScrollTarget::Commit => Some(self.git.commit.scroll),
             ScrollTarget::CommitHistory => Some(self.git.commit.history.scroll),
+            ScrollTarget::CommitBranches => Some(self.git.commit.branches_scroll),
             ScrollTarget::Outline => Some(self.panels.outline.scroll),
             ScrollTarget::Results => Some(self.panels.global.scroll),
             ScrollTarget::Tree => Some(self.panels.tree.scroll),
@@ -386,6 +395,7 @@ impl App {
             ScrollTarget::Tabs => self.tabs.max_scroll(),
             ScrollTarget::Commit => self.commit_max_scroll(),
             ScrollTarget::CommitHistory => self.history_max_scroll(),
+            ScrollTarget::CommitBranches => self.sidebar_branches_max_scroll(),
             ScrollTarget::Outline => self.outline_max_scroll(),
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
@@ -423,6 +433,7 @@ impl App {
             ScrollTarget::Tabs => self.tabs.scroll = scroll,
             ScrollTarget::Commit => self.git.commit.scroll = scroll,
             ScrollTarget::CommitHistory => self.git.commit.history.scroll = scroll,
+            ScrollTarget::CommitBranches => self.git.commit.branches_scroll = scroll,
             ScrollTarget::Outline => self.panels.outline.scroll = scroll,
             ScrollTarget::Results => self.panels.global.scroll = scroll,
             ScrollTarget::Tree => self.panels.tree.scroll = scroll,

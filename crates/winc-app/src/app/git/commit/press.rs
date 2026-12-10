@@ -32,6 +32,25 @@ impl App {
             return;
         }
         match target {
+            CommitTarget::Branches => {
+                self.git.commit.branches_folded = !self.git.commit.branches_folded;
+            }
+            CommitTarget::BranchesEdge => {
+                let (x, y) = self.pointer.mouse;
+                if self.click_count(x, y) == 2 {
+                    self.git.commit.branches_h = None;
+                } else if let Some(area) = self.commit_parts().branches {
+                    self.pointer.drag = crate::app::Drag::CommitBranches {
+                        start_y: y,
+                        start_h: area.h,
+                    };
+                }
+            }
+            CommitTarget::BranchRow(i) => {
+                let (x, y) = self.pointer.mouse;
+                let double = self.click_count(x, y) >= 2;
+                self.press_sidebar_branch_row(i, double);
+            }
             CommitTarget::History(target) => self.press_history(target),
             CommitTarget::Stashes
             | CommitTarget::StashDropAll

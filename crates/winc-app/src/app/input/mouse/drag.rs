@@ -325,6 +325,14 @@ impl App {
                 start_x,
                 start_left,
             } => self.drag_diff_split(x, start_x, start_left),
+            Drag::CommitBranches { start_y, start_h } => {
+                // 往上拖变高。按排版允许的范围限制后再保存，使保存的高度等于绘制的高度。
+                self.git.commit.branches_folded = false;
+                self.git.commit.branches_h = Some(start_h - (y - start_y));
+                let drawn = self.commit_parts().branches.map(|area| area.h);
+                self.git.commit.branches_h = drawn;
+                self.request_redraw();
+            }
             Drag::LogBranches {
                 start_x,
                 start_width,

@@ -13,6 +13,7 @@ mod graph;
 
 use badges::*;
 pub(in crate::view::git) use badges::{badges, badges_width, draw_badges, fit_badges};
+pub(in crate::view) use branches::draw_tree_rows;
 use branches::*;
 use details::*;
 use files::*;

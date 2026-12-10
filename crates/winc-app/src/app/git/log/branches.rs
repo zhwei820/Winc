@@ -35,6 +35,22 @@ impl<R> PanelFold<R> {
     }
 }
 
+/// 分支各行的缓存：排它们用的分支、最近的分支、收起的组和目录、标签、搜索（`needle` 处理过），
+/// 以及排好的各行。
+#[allow(clippy::type_complexity, reason = "缓存键就是这几项，单独起名反而难懂")]
+pub(crate) type RowsCache = std::cell::RefCell<
+    Option<(
+        (
+            Vec<winc_editor::git::Branch>,
+            Vec<String>,
+            HashSet<(bool, String)>,
+            Vec<String>,
+            Vec<char>,
+        ),
+        Vec<BranchRow>,
+    )>,
+>;
+
 /// 选中一个提交以后过多久才去查所在分支。
 ///
 /// 长于按住方向键时连续移动的间隔（系统默认的重复间隔不到 100 ms），连续移动时不查，停下
@@ -99,10 +115,22 @@ impl App {
 
     /// 分支面板里分支、标签和它们的组、目录各行，不含展开的分支下面的提交和文件。
     fn log_ref_rows(&self) -> Vec<BranchRow> {
+        let text = self.git.log.branch_filter.text();
+        self.ref_rows(text, true, &self.git.log.branch_rows)
+    }
+
+    /// 提交视图分支一组的各行：分支、标签按组排成树（没有「最近」一组，不搜索），展开的分支下面
+    /// 是它的提交和文件。
+    pub(crate) fn sidebar_branch_rows(&self) -> Vec<BranchRow> {
+        self.grow_branch_tree(self.ref_rows("", false, &self.git.log.sidebar_rows))
+    }
+
+    /// 按搜索文字 `text` 排出分支、标签各行；`scopes` 时没有搜索的时候最上面加「全部分支」等
+    /// 范围行。按排它们用到的各项缓存在 `cache` 里，这几项没变时直接用上次排好的。
+    fn ref_rows(&self, text: &str, scopes: bool, cache: &RowsCache) -> Vec<BranchRow> {
         let git = &self.git;
-        let text = git.log.branch_filter.text();
         let query = crate::app::input::palette::needle(text);
-        let mut cache = self.git.log.branch_rows.borrow_mut();
+        let mut cache = cache.borrow_mut();
         // 和上次的直接比较，不先复制一份：复制几千个分支和重排差不多一样费时。
         if let Some(((b, r, f, t, q), rows)) = cache.as_ref()
             && *b == git.branches
@@ -122,7 +150,7 @@ impl App {
             tags: &git.tags,
         };
         let mut rows = Vec::new();
-        if query.is_empty() {
+        if scopes && query.is_empty() {
             rows.extend([BranchRow::All, BranchRow::LocalAll, BranchRow::RemoteAll]);
         }
         rows.extend(without_recent(branch_rows(&list)));

@@ -356,6 +356,31 @@ fn nested_repositories_are_found_in_the_background_without_moving_earlier_ones()
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// 列表中当前仓库以外的仓库被删掉（或整个目录移到废纸篓）后随目录监视的通知离开列表，不用等
+/// 窗口重新获得焦点；其他仓库的位置不变。
+#[test]
+fn a_deleted_repository_leaves_the_list() {
+    let Some((mut app, dir)) = nested_repositories("git-nested-deleted") else {
+        return;
+    };
+    assert_eq!(app.git.repositories.len(), 3);
+    let b = app.git.repositories[1].clone();
+    std::fs::remove_dir_all(&b).unwrap();
+    app.apply_changes(winc_editor::Changes {
+        paths: vec![b.clone()],
+        rescan: false,
+        git: false,
+        repository: false,
+    });
+    let names: Vec<String> = (0..app.git.repositories.len())
+        .map(|i| app.git_repository_name(i))
+        .collect();
+    assert_eq!(names, ["a", "group/deep/c"]);
+    assert_eq!(app.git.root.as_ref(), app.git.repositories.first());
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn drafts_stay_with_their_location() {
     let Some((mut app, dir)) = nested_repositories("git-location-drafts") else {

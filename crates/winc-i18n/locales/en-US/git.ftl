@@ -223,6 +223,7 @@ git-op-failed-in = Error { $what } in “{ $name }”: { $error }
 
 ## Worktrees
 git-worktree-group = Worktrees
+git-branch-group = Branches
 git-worktree-more = { $count ->
     [one] 1 more worktree…
    *[other] { $count } more worktrees…

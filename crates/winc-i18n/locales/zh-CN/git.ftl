@@ -211,6 +211,7 @@ git-op-failed-in = 无法在「{ $name }」中{ $what }：{ $error }
 ## 工作树
 
 git-worktree-group = 工作树
+git-branch-group = 分支
 git-worktree-more = 另有 { $count } 个工作树…
 git-worktree-merged = 已合并
 git-worktree-detached = { $oid }（分离 HEAD）

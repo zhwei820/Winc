@@ -565,6 +565,12 @@ pub enum CommitTarget {
     WorktreeMenu(usize),
     /// 工作树太多时最后一行的「另有 N 个工作树」：展开工作树选择器。
     WorktreeMore,
+    /// 分支一组的标题：收起或展开。
+    Branches,
+    /// 分支一组的上沿：上下拖动改高度，双击恢复默认。
+    BranchesEdge,
+    /// 分支一组的第几行（[`App::sidebar_branch_rows`] 的下标）。
+    BranchRow(usize),
     /// 目录那一行：收起或展开。
     ///
     /// 参数是它在绘制时的行号（[`App::commit_rows`] 的下标）。
@@ -703,6 +709,9 @@ pub(crate) struct CommitParts {
     pub history: Option<Rect>,
     /// 改动列表。
     pub list: Rect,
+    /// 视图最下面的分支一组（整个侧栏宽，上沿一条分隔线），提交卡片在它上面；没有分支时为
+    /// `None`。
+    pub branches: Option<Rect>,
 }
 
 /// 后台交回来的结果。
@@ -787,6 +796,12 @@ impl Slide {
 pub(crate) struct CommitState {
     /// 提交信息，可以多行。
     pub message: TextField,
+    /// 分支一组是否收起。
+    pub branches_folded: bool,
+    /// 拖动上沿后分支一组的高度（逻辑像素）；`None` 是按改动列表的内容自动分配。
+    pub branches_h: Option<f32>,
+    /// 分支一组各行滚动的距离（逻辑像素）。
+    pub branches_scroll: f32,
     /// 提交信息折行以后有几行（绘制前按框的宽度量出来），框的高度跟着它长。
     pub message_lines: usize,
     /// 行数变化后框高过渡的起始高度（逻辑像素）与时钟；不在过渡中时为 `None`。
@@ -1024,6 +1039,9 @@ impl Default for CommitState {
     fn default() -> Self {
         CommitState {
             message: TextField::multiline(),
+            branches_folded: false,
+            branches_h: None,
+            branches_scroll: 0.0,
             message_lines: 1,
             message_motion: None,
             button_motion: None,

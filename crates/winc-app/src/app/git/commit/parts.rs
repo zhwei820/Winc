@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// 改动多到放不下时分支一组至少留的高度（逻辑像素），侧栏较矮时最多占四成：标题行加五六行分支。
+const BRANCHES_MIN: f32 = 180.0;
+/// 拖动分支一组的上沿时，上面（标题、改动列表和提交卡片）至少留的高度（逻辑像素）。
+const UPPER_MIN: f32 = 220.0;
+/// 没有改动时列表区留给空状态的高度（逻辑像素）：一行说明、和上游的关系、上游的名字和按钮。
+const LIST_EMPTY: f32 = 150.0;
+
 /// 提交卡片底行的按钮：提交、下拉箭头、并排的「提交并推送…」和「生成提交信息」（后两项没有时
 /// 为 `None`）。
 type CardButtons = (Rect, Rect, Option<Rect>, Option<Rect>);
@@ -11,9 +18,42 @@ impl App {
     ///
     /// 自上而下依次为标题行、分支行、说明条（有进行中的操作时）、改动列表、提交历史、工作树、
     /// 储藏、提交卡片和尚未推送的上一次提交。
+    ///
+    /// 有分支时视图最下面是分支一组：改动列表只占它的内容那么高，提交卡片紧跟在下面，剩下的
+    /// 高度都给分支一组；改动多到放不下时分支一组至少留 [`BRANCHES_MIN`]，改动列表滚动。分支一组
+    /// 收起时只剩标题行，其余照旧排在它上面。
     pub(crate) fn commit_parts(&self) -> CommitParts {
         let s = self.layout.sidebar;
         let panel = Rect::new(s.x, TOP_BAR_END, s.w, (s.bottom() - TOP_BAR_END).max(0.0));
+        if self.git.branches.is_empty() || self.git.status.is_none() {
+            return self.commit_parts_in(panel);
+        }
+        let h = if self.git.commit.branches_folded {
+            DRAWER_CLOSED
+        } else if let Some(h) = self.git.commit.branches_h {
+            // 拖过的高度：上面至少留 `UPPER_MIN`，这一组至少露出标题和两行。
+            let low = DRAWER_CLOSED + 2.0 * crate::app::git::log::BRANCH_ROW;
+            h.min(panel.h - UPPER_MIN).max(low)
+        } else {
+            let whole = self.commit_parts_in(panel);
+            let rows = (self.commit_block_len() + self.commit_other_rows().len()) as f32;
+            // 没有改动时列表区写空状态和按钮，按 `LIST_EMPTY` 留。
+            let content = match rows {
+                0.0 => LIST_EMPTY,
+                rows => (rows + 1.0) * COMMIT_ROW,
+            };
+            let spare = whole.list.h - content;
+            spare.max(BRANCHES_MIN.min(panel.h * 0.4))
+        };
+        let h = h.min(panel.h).max(0.0);
+        let upper = Rect::new(panel.x, panel.y, panel.w, panel.h - h);
+        let mut parts = self.commit_parts_in(upper);
+        parts.branches = Some(Rect::new(panel.x, upper.bottom(), panel.w, h));
+        parts
+    }
+
+    /// 在 `panel` 里排提交视图（不含分支一组）。
+    fn commit_parts_in(&self, panel: Rect) -> CommitParts {
         let header = Rect::new(panel.x, panel.y, panel.w, SIDEBAR_HEADER);
         let tool = |i: usize| {
             let x = header.right() - 8.0 - (4 - i) as f32 * TOOL;
@@ -108,6 +148,7 @@ impl App {
             worktrees,
             history,
             list,
+            branches: None,
         }
     }
 

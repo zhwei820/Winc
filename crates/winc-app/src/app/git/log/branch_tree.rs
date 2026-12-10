@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::app::git::branch::picker::locals_key;
 
 /// 展开一个分支时最多列出的提交数（个）。
 pub(crate) const TREE_COMMITS: usize = 50;
@@ -136,7 +137,7 @@ impl App {
         if files.is_empty() {
             return out.push(note(t!("git-log-tree-no-files"), depth));
         }
-        let root = self.active_log_root().map(Path::to_path_buf).unwrap_or_default();
+        let root = self.git.root.clone().unwrap_or_default();
         for (dir, indices) in file_groups(&root, files) {
             let inner = match dir {
                 Some(label) => {
@@ -154,49 +155,54 @@ impl App {
         }
     }
 
-    /// 展开或收起分支面板第 `i` 行的分支；第一次展开、或分支移动过以后在后台读它的提交。
+    /// 展开或收起分支面板第 `i` 行的分支，子行逐渐露出。
     pub(super) fn toggle_log_tree_branch(&mut self, i: usize) {
-        let Some(branch) = (self.log_branch_index(i))
-            .and_then(|index| self.git.branches.get(index))
-            .cloned()
-        else {
+        let Some(index) = self.log_branch_index(i) else {
             return;
         };
         let before = self.log_branch_rows();
-        let tree = &mut self.git.log.branch_tree;
-        if !tree.open.remove(&branch.name) {
-            tree.open.insert(branch.name.clone());
-            let stale = match tree.commits.get(&branch.name) {
-                Some((tip, Load::Ready(_) | Load::Loading)) => *tip != branch.oid,
-                _ => true,
-            };
-            if stale {
-                self.load_tree_commits(branch.name, branch.oid);
-            }
-        }
+        self.toggle_tree_branch(index);
         self.fold_log_branch_rows(i, before);
     }
 
-    /// 展开或收起分支面板第 `i` 行，分支 `branch` 下的第 `commit` 个提交；第一次展开时在后台读
-    /// 它改动的文件。
-    fn toggle_log_tree_commit(&mut self, i: usize, branch: &str, commit: usize) {
+    /// 展开或收起分支列表（`GitState::branches`）里第 `index` 个分支；第一次展开、或分支移动过
+    /// 以后在后台读它的提交。
+    pub(in crate::app) fn toggle_tree_branch(&mut self, index: usize) {
+        let Some(branch) = self.git.branches.get(index).cloned() else {
+            return;
+        };
+        let tree = &mut self.git.log.branch_tree;
+        if tree.open.remove(&branch.name) {
+            return;
+        }
+        tree.open.insert(branch.name.clone());
+        let stale = match tree.commits.get(&branch.name) {
+            Some((tip, Load::Ready(_) | Load::Loading)) => *tip != branch.oid,
+            _ => true,
+        };
+        if stale {
+            self.load_tree_commits(branch.name, branch.oid);
+        }
+    }
+
+    /// 展开或收起分支 `branch` 下的第 `commit` 个提交；第一次展开时在后台读它改动的文件。
+    fn toggle_tree_commit(&mut self, branch: &str, commit: usize) {
         let tree = &self.git.log.branch_tree;
         let Some(found) = tree.commit(branch, commit).cloned() else {
             return;
         };
-        let before = self.log_branch_rows();
         let key = (branch.to_owned(), found.oid.clone());
         let tree = &mut self.git.log.branch_tree;
-        if !tree.open_commits.remove(&key) {
-            tree.open_commits.insert(key);
-            if !matches!(
-                tree.files.get(&found.oid),
-                Some(Load::Ready(_) | Load::Loading)
-            ) {
-                self.load_tree_files(found);
-            }
+        if tree.open_commits.remove(&key) {
+            return;
         }
-        self.fold_log_branch_rows(i, before);
+        tree.open_commits.insert(key);
+        if !matches!(
+            tree.files.get(&found.oid),
+            Some(Load::Ready(_) | Load::Loading)
+        ) {
+            self.load_tree_files(found);
+        }
     }
 
     /// 点了分支面板里展开出来的行：提交展开或收起，文件打开它在这个提交里的差异。
@@ -204,24 +210,96 @@ impl App {
     /// 返回这一行是不是展开出来的行；不是时由调用方按分支面板原来的行处理。
     pub(super) fn press_log_tree_row(&mut self, i: usize, row: &BranchRow) -> bool {
         match row {
+            BranchRow::TreeCommit { .. } | BranchRow::TreeFile { .. } => {}
+            BranchRow::TreeDir { .. } | BranchRow::TreeNote { .. } => return true,
+            _ => return false,
+        }
+        match row {
             BranchRow::TreeCommit { branch, commit, .. } => {
-                self.toggle_log_tree_commit(i, branch, *commit);
+                let before = self.log_branch_rows();
+                self.toggle_tree_commit(branch, *commit);
+                self.fold_log_branch_rows(i, before);
             }
             BranchRow::TreeFile {
                 branch,
                 commit,
                 file,
                 ..
-            } => self.open_log_tree_file(branch, *commit, *file),
-            BranchRow::TreeDir { .. } | BranchRow::TreeNote { .. } => {}
-            _ => return false,
+            } => self.open_tree_file(branch, *commit, *file),
+            _ => {}
         }
         true
     }
 
+    /// 点了提交视图分支一组的第 `i` 行（[`App::sidebar_branch_rows`] 的下标）：组、目录收起或
+    /// 展开，分支、提交展开或收起，文件打开差异；双击分支签出它。
+    pub(in crate::app) fn press_sidebar_branch_row(&mut self, i: usize, double: bool) {
+        let Some(row) = self.sidebar_branch_rows().into_iter().nth(i) else {
+            return;
+        };
+        match row {
+            BranchRow::Branch { index, .. } if double => {
+                let branch = self.git.branches.get(index).filter(|b| !b.current).cloned();
+                if let Some(branch) = branch {
+                    // 第一下已经展开了，签出时收回去。
+                    self.toggle_tree_branch(index);
+                    self.run_branch_op(crate::app::git::branch::BranchOp::Checkout, branch);
+                }
+            }
+            BranchRow::Branch { index, .. } => self.toggle_tree_branch(index),
+            BranchRow::TreeCommit { branch, commit, .. } => {
+                self.toggle_tree_commit(&branch, commit)
+            }
+            BranchRow::TreeFile {
+                branch,
+                commit,
+                file,
+                ..
+            } => self.open_tree_file(&branch, commit, file),
+            BranchRow::Locals { recent, .. } => self.toggle_branch_folder_key(locals_key(recent)),
+            BranchRow::Remotes { .. } => self.toggle_branch_folder_key((true, String::new())),
+            BranchRow::Tags { .. } => self.toggle_branch_folder_key((false, String::new())),
+            BranchRow::Folder { remote, path, .. } => {
+                self.toggle_branch_folder_key((remote, path));
+            }
+            _ => {}
+        }
+        self.request_redraw();
+    }
+
+    /// 提交视图分支一组里各行的范围（标题行下面）；没有这一组或收起时为 `None`。
+    pub(crate) fn sidebar_branch_rows_area(&self) -> Option<Rect> {
+        if self.git.commit.branches_folded {
+            return None;
+        }
+        let area = self.commit_parts().branches?;
+        let top = area.y + crate::app::DRAWER_TOP + crate::app::git::commit::COMMIT_ROW;
+        Some(Rect::new(
+            area.x,
+            top,
+            area.w,
+            (area.bottom() - top).max(0.0),
+        ))
+    }
+
+    /// 提交视图分支一组的最大滚动距离（逻辑像素）。
+    pub(crate) fn sidebar_branches_max_scroll(&self) -> f32 {
+        let Some(area) = self.sidebar_branch_rows_area() else {
+            return 0.0;
+        };
+        let content = self.sidebar_branch_rows().len() as f32 * BRANCH_ROW + LOG_LIST_PAD;
+        (content - area.h).max(0.0)
+    }
+
+    fn toggle_branch_folder_key(&mut self, key: (bool, String)) {
+        if !self.git.branch_folders.remove(&key) {
+            self.git.branch_folders.insert(key);
+        }
+    }
+
     /// 打开分支 `branch` 下第 `commit` 个提交改动的第 `file` 个文件的差异，与详情里点文件相同。
-    fn open_log_tree_file(&mut self, branch: &str, commit: usize, file: usize) {
-        let Some(root) = self.active_log_root().map(Path::to_path_buf) else {
+    fn open_tree_file(&mut self, branch: &str, commit: usize, file: usize) {
+        let Some(root) = self.git.root.clone() else {
             return;
         };
         let tree = &self.git.log.branch_tree;
@@ -247,7 +325,7 @@ impl App {
     }
 
     fn load_tree_commits(&mut self, branch: String, tip: String) {
-        let Some(root) = self.active_log_root().map(Path::to_path_buf) else {
+        let Some(root) = self.git.root.clone() else {
             return;
         };
         (self.git.log.branch_tree.commits).insert(branch.clone(), (tip.clone(), Load::Loading));
@@ -267,11 +345,15 @@ impl App {
     }
 
     fn load_tree_files(&mut self, commit: Commit) {
-        let Some(root) = self.active_log_root().map(Path::to_path_buf) else {
+        let Some(root) = self.git.root.clone() else {
             return;
         };
         let oid = commit.oid.clone();
-        self.git.log.branch_tree.files.insert(oid.clone(), Load::Loading);
+        self.git
+            .log
+            .branch_tree
+            .files
+            .insert(oid.clone(), Load::Loading);
         let sender = self.git.log.results.0.clone();
         self.spawn_git(UserEvent::GitLog, move |tool| {
             let cancel = Cancel::default();
@@ -302,7 +384,11 @@ impl App {
         self.request_redraw();
     }
 
-    pub(super) fn tree_files_arrived(&mut self, oid: String, result: Result<Vec<CommitFile>, String>) {
+    pub(super) fn tree_files_arrived(
+        &mut self,
+        oid: String,
+        result: Result<Vec<CommitFile>, String>,
+    ) {
         let load = match result {
             Ok(files) => Load::Ready(files),
             Err(e) => Load::Failed(e),
@@ -321,8 +407,10 @@ impl App {
             .map(|b| (b.name.as_str(), b.oid.as_str()))
             .collect();
         tree.open.retain(|name| tips.contains_key(name.as_str()));
-        tree.open_commits.retain(|(name, _)| tips.contains_key(name.as_str()));
-        tree.commits.retain(|name, _| tips.contains_key(name.as_str()));
+        tree.open_commits
+            .retain(|(name, _)| tips.contains_key(name.as_str()));
+        tree.commits
+            .retain(|name, _| tips.contains_key(name.as_str()));
         let stale: Vec<(String, String)> = (tree.open.iter())
             .filter_map(|name| {
                 let tip = tips.get(name.as_str())?;

@@ -78,3 +78,32 @@ fn discarding_the_checked_changes_keeps_the_unchecked_ones() {
     assert_eq!(app.git.commit.file_state(entry), None);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 新加入版本管理、工作区里又删掉的文件（如删了目录的子模块）回滚时只移出暂存区，不去移走已经
+/// 不存在的文件，不报错。
+#[test]
+fn rolling_back_an_added_file_deleted_from_disk_only_unstages_it() {
+    let Some((mut app, root)) = git_app("git-rollback-added-gone", false) else {
+        return;
+    };
+    app.trash = delete_for_test;
+    let file = root.join("gone.rs");
+    std::fs::write(&file, "fn gone() {}\n").unwrap();
+    git_in(&root, &["add", "gone.rs"]);
+    std::fs::remove_file(&file).unwrap();
+    app.git_refresh();
+    git_wait(&mut app, |app| {
+        (app.git.status.as_ref()).is_some_and(|s| s.entries.iter().any(|e| e.path == file))
+    });
+    app.notices.clear();
+
+    app.git_rollback(
+        vec![file.clone()],
+        crate::app::git::commit::RollbackTo::Head,
+    );
+    git_wait(&mut app, |app| !app.git.commit.busy);
+
+    assert!(app.notices.is_empty(), "{:?}", app.notices.text());
+    assert!(!git_output(&root, &["status", "--porcelain"]).contains("gone.rs"));
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -876,7 +876,10 @@ impl App {
                     restore.push(entry.path.clone());
                 } else if entry.staged == Some(winc_editor::git::Change::Added) {
                     added.push(entry.path.clone());
-                    trash.push(entry.path.clone());
+                    // 工作区里已经删掉（如删了目录的子模块）时没有可移走的文件。
+                    if entry.unstaged != Some(winc_editor::git::Change::Deleted) {
+                        trash.push(entry.path.clone());
+                    }
                 } else {
                     restore.push(entry.path.clone());
                     restore.extend(entry.from.clone());
