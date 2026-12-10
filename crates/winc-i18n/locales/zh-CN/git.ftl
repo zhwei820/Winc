@@ -54,6 +54,7 @@ git-branch-delete-local-unmerged-after-remote = 已删除远程分支「{ $remot
 git-branch-folder-delete = 删除目录下的分支…
 git-branch-folder-delete-confirm = 要删除「{ $folder }/」下的 { $count } 个分支吗？
 git-branch-folder-delete-confirm-detail = 仅删除本地分支，远程分支不受影响。{ $names }
+git-branch-remote-folder-delete-confirm-detail = 将从远程仓库删除这些分支，本地分支不受影响。{ $names }
 git-branch-folder-force-delete-confirm = 「{ $folder }/」下有 { $count } 个分支尚未完全合并，仍要删除吗？
 git-branch-folder-force-delete-confirm-detail = 仅属于这些分支的提交可能丢失：{ $names }
 git-branch-folder-delete-failed = 有 { $count } 个分支没能删除：{ $errors }

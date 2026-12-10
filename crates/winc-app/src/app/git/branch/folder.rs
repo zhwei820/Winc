@@ -1,10 +1,10 @@
-//! 删除本地分支目录（分支名按 `/` 分出的一层）下的所有分支：先确认，未完全合并的再确认一次才
-//! 强制删除。只删本地分支，远程分支不动。
+//! 删除分支目录（分支名按 `/` 分出的一层）下的所有分支，先确认。本地目录只删本地分支，未完全
+//! 合并的再确认一次才强制删除；远程目录（如 `origin/feature`）只从远程仓库删除，本地分支不动。
 
 use winc_editor::git::BranchDeleted;
 use winc_i18n::t;
 
-use super::Then;
+use super::{Then, split_upstream};
 use crate::app::git::log::LogConfirmed;
 use crate::app::{App, UserEvent};
 
@@ -21,10 +21,23 @@ fn listed(names: &[String]) -> String {
 }
 
 impl App {
-    /// 本地分支目录 `folder` 下能删除的分支：不含当前分支，也不含被其他工作树（目录还在或已经
-    /// 不在）签出的分支，git 不允许删除它们。
-    pub(in crate::app) fn folder_branches(&self, folder: &str) -> Vec<String> {
+    /// 分支目录 `folder` 下能删除的分支，`remote` 说它是不是远程分支一组的目录。
+    ///
+    /// 本地：不含当前分支，也不含被其他工作树（目录还在或已经不在）签出的分支，git 不允许删除
+    /// 它们。远程：目录必须在某个远程仓库之内（`origin/feature`），远程仓库本身（`origin`）不算，
+    /// 免得一下删光它的所有分支。
+    pub(in crate::app) fn folder_branches(&self, remote: bool, folder: &str) -> Vec<String> {
         let prefix = format!("{folder}/");
+        if remote {
+            let remotes = &self.git.remotes;
+            if remotes.iter().any(|r| r == folder) || split_upstream(folder, remotes).is_none() {
+                return Vec::new();
+            }
+            return (self.git.branches.iter())
+                .filter(|b| b.remote && b.name.starts_with(&prefix))
+                .map(|b| b.name.clone())
+                .collect();
+        }
         let held = self.git.held_branches();
         let stale = self.git.stale_branches();
         (self.git.branches.iter())
@@ -34,11 +47,14 @@ impl App {
             .collect()
     }
 
-    /// 删除本地分支目录 `folder` 下的分支前先确认，确认框里列出要删的分支。
-    pub(in crate::app) fn confirm_delete_branch_folder(&mut self, folder: String) {
-        let names = self.folder_branches(&folder);
+    /// 删除分支目录 `folder` 下的分支前先确认，确认框里列出要删的分支。
+    pub(in crate::app) fn confirm_delete_branch_folder(&mut self, remote: bool, folder: String) {
+        let names = self.folder_branches(remote, &folder);
         if names.is_empty() {
             return;
+        }
+        if remote {
+            return self.confirm_delete_remote_branch_folder(folder, names);
         }
         let message = t!(
             "git-branch-folder-delete-confirm",
@@ -114,6 +130,58 @@ impl App {
                     (true, Some(warning)) => (String::new(), Then::Warn(warning)),
                     (true, None) => (String::new(), Then::Nothing),
                 })
+            },
+        );
+    }
+
+    /// 删除远程分支目录 `folder` 下的远程跟踪分支 `names` 前先确认。
+    fn confirm_delete_remote_branch_folder(&mut self, folder: String, names: Vec<String>) {
+        let message = t!(
+            "git-branch-folder-delete-confirm",
+            count = names.len(),
+            folder = folder.as_str()
+        );
+        let detail = t!(
+            "git-branch-remote-folder-delete-confirm-detail",
+            names = listed(&names)
+        );
+        let button = t!("git-branch-delete-confirm-button");
+        let op = LogConfirmed::DeleteRemoteBranchFolder(folder, names);
+        self.show_confirm(&message, &detail, button, move |ok| {
+            ok.then(|| UserEvent::GitLogConfirmed(op.clone()))
+        });
+    }
+
+    /// 在后台逐个从远程仓库删除远程跟踪分支 `names`（`origin/feature/x`），失败的最后一起提示。
+    pub(in crate::app) fn run_delete_remote_branch_folder(
+        &mut self,
+        folder: String,
+        names: Vec<String>,
+    ) {
+        self.git_operate_then(
+            t!("git-op-delete-branch-folder", folder = folder.as_str()),
+            move |git, root| {
+                // 按操作时仓库里的远程列表拆分名称，不沿用界面缓存。
+                let remotes = git.remotes(root, &winc_editor::format::Cancel::default())?;
+                let mut failed = Vec::new();
+                for name in names {
+                    let result = match split_upstream(&name, &remotes) {
+                        Some((remote, branch)) => git.delete_remote_branch(root, remote, branch),
+                        None => Err(t!("git-no-remote").to_owned()),
+                    };
+                    if let Err(e) = result {
+                        failed.push(format!("{name}: {e}"));
+                    }
+                }
+                if failed.is_empty() {
+                    return Ok((String::new(), Then::Nothing));
+                }
+                let warning = t!(
+                    "git-branch-folder-delete-failed",
+                    count = failed.len(),
+                    errors = failed.join("; ")
+                );
+                Ok((String::new(), Then::Warn(warning.to_owned())))
             },
         );
     }

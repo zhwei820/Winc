@@ -501,7 +501,7 @@ pub enum MenuCommand {
     GitSkip,
     /// 对分支列表里第几个分支做的事。
     GitBranch(crate::app::git::branch::BranchOp, usize),
-    /// 删除本地分支目录下的所有分支（目录见 [`MenuTarget::BranchFolder`]）。
+    /// 删除分支目录下的所有分支（目录见 [`MenuTarget::BranchFolder`]）。
     GitDeleteBranchFolder,
     /// 提交视图里的文件：打开它和 `HEAD` 的差异。
     GitShowDiff,
@@ -1038,8 +1038,9 @@ pub enum MenuTarget {
     /// 提交视图分支一组里的一个分支（`GitState::branches` 的下标）：只列拉取、获取、删除、网页
     /// 和复制名字（见 `BranchOp::SIDEBAR`）。
     SidebarBranch(usize),
-    /// 分支面板、提交视图分支一组里的一个本地分支目录（如 `feature`）。
-    BranchFolder(String),
+    /// 分支面板、提交视图分支一组里的一个分支目录：是否在远程分支一组，以及路径（如 `feature`、
+    /// `origin/feature`）。
+    BranchFolder(bool, String),
     /// 分支选择器中第几个标签（`GitState::tags` 的下标）行尾的「⋯」。
     TagOps(usize),
     /// 位置选择器里一个位置的操作：目录，以及它在当前仓库的工作树列表里的下标。

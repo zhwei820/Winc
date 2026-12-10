@@ -383,7 +383,8 @@ impl App {
             | LogConfirmed::DropStashes(_)
             | LogConfirmed::DeleteBranch(..)
             | LogConfirmed::DeleteRemoteBranch(..)
-            | LogConfirmed::DeleteBranchFolder(..) => {
+            | LogConfirmed::DeleteBranchFolder(..)
+            | LogConfirmed::DeleteRemoteBranchFolder(..) => {
                 return self.run_log_confirmed(op);
             }
         };
@@ -455,6 +456,9 @@ impl App {
             }
             LogConfirmed::DeleteBranchFolder(folder, names, force) => {
                 self.run_delete_branch_folder(folder, names, force)
+            }
+            LogConfirmed::DeleteRemoteBranchFolder(folder, names) => {
+                self.run_delete_remote_branch_folder(folder, names)
             }
             LogConfirmed::DeleteTag(name, target) => self.delete_tag(name, target),
             LogConfirmed::RemoveRemote(name) => self.remove_remote(name),

@@ -256,6 +256,9 @@ pub enum LogConfirmed {
     /// 删除本地分支目录（第一项，如 `feature`）下的这些本地分支；第三项为真时连同未合并的提交
     /// 一并删除（[`App::run_delete_branch_folder`]）。
     DeleteBranchFolder(String, Vec<String>, bool),
+    /// 删除远程分支目录（第一项，如 `origin/feature`）下的这些远程跟踪分支（`origin/feature/x`），
+    /// 从远程仓库推送删除（[`App::run_delete_remote_branch_folder`]）。
+    DeleteRemoteBranchFolder(String, Vec<String>),
     /// 删除一个标签。
     DeleteTag(String, winc_editor::git::TagTarget),
     /// 移除一个远程仓库。

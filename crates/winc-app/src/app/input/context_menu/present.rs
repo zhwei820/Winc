@@ -90,8 +90,8 @@ impl App {
                 MenuTarget::LogFile(i, path)
             } else if let Some(index) = self.log_branch_context_target(x, y) {
                 MenuTarget::BranchOps(index)
-            } else if let Some(folder) = self.log_branch_folder_target(x, y) {
-                MenuTarget::BranchFolder(folder)
+            } else if let Some((remote, folder)) = self.log_branch_folder_target(x, y) {
+                MenuTarget::BranchFolder(remote, folder)
             } else if let Some(oids) = self.log_range_context_target(x, y) {
                 MenuTarget::LogCommits(oids)
             } else if let Some(oid) = self.log_context_target(x, y) {
@@ -133,8 +133,8 @@ impl App {
             MenuTarget::SearchResult(path, m)
         } else if let Some(index) = self.sidebar_branch_context_target(x, y) {
             MenuTarget::SidebarBranch(index)
-        } else if let Some(folder) = self.sidebar_branch_folder_target(x, y) {
-            MenuTarget::BranchFolder(folder)
+        } else if let Some((remote, folder)) = self.sidebar_branch_folder_target(x, y) {
+            MenuTarget::BranchFolder(remote, folder)
         } else if let Some(i) = self.stash_context_target(x, y) {
             MenuTarget::StashRow(i)
         } else if let Some(oid) = self.history_context_target(x, y) {
@@ -150,8 +150,8 @@ impl App {
             MenuTarget::LogFile(i, path)
         } else if let Some(index) = self.log_branch_context_target(x, y) {
             MenuTarget::BranchOps(index)
-        } else if let Some(folder) = self.log_branch_folder_target(x, y) {
-            MenuTarget::BranchFolder(folder)
+        } else if let Some((remote, folder)) = self.log_branch_folder_target(x, y) {
+            MenuTarget::BranchFolder(remote, folder)
         } else if let Some(oids) = self.log_range_context_target(x, y) {
             MenuTarget::LogCommits(oids)
         } else if let Some(oid) = self.log_context_target(x, y) {
@@ -996,9 +996,9 @@ impl App {
             MenuTarget::TagOps(index) => {
                 crate::app::git::branch::tag_ops(*index, self.git.branch.running.is_some())
             }
-            MenuTarget::BranchFolder(folder) => {
-                let enabled =
-                    self.git.branch.running.is_none() && !self.folder_branches(folder).is_empty();
+            MenuTarget::BranchFolder(remote, folder) => {
+                let enabled = self.git.branch.running.is_none()
+                    && !self.folder_branches(*remote, folder).is_empty();
                 vec![MenuEntry::Item(MenuCommand::GitDeleteBranchFolder, enabled)]
             }
         };

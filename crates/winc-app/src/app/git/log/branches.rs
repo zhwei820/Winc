@@ -202,8 +202,13 @@ impl App {
         }
     }
 
-    /// 右键点在分支面板的一个本地分支目录上：返回它的路径（如 `feature`）。
-    pub(in crate::app) fn log_branch_folder_target(&self, x: f32, y: f32) -> Option<String> {
+    /// 右键点在分支面板的一个分支目录上：返回是否在远程分支一组，以及它的路径（如 `feature`、
+    /// `origin/feature`）。
+    pub(in crate::app) fn log_branch_folder_target(
+        &self,
+        x: f32,
+        y: f32,
+    ) -> Option<(bool, String)> {
         if !self.log_active() {
             return None;
         }
@@ -211,11 +216,7 @@ impl App {
             return None;
         };
         match self.log_branch_rows().into_iter().nth(i)? {
-            BranchRow::Folder {
-                remote: false,
-                path,
-                ..
-            } => Some(path),
+            BranchRow::Folder { remote, path, .. } => Some((remote, path)),
             _ => None,
         }
     }

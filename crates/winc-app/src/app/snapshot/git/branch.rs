@@ -418,7 +418,7 @@ fn deleting_a_branch_folder_deletes_its_branches() {
     git_in(&root, &["switch", "-q", "main"]);
     app.git_refresh();
 
-    let target = MenuTarget::BranchFolder("feature".into());
+    let target = MenuTarget::BranchFolder(false, "feature".into());
     app.open_context_menu(target, (0.0, 0.0));
     app.run_menu_command(MenuCommand::GitDeleteBranchFolder);
     press_alert(&mut app, 0);
@@ -434,6 +434,44 @@ fn deleting_a_branch_folder_deletes_its_branches() {
         "{names:?}"
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 删除远程分支目录下的分支：从远程仓库删掉这个目录下的，本地分支和其他目录不动；远程仓库
+/// 本身那一层（`origin`）不能整个删。
+#[test]
+fn deleting_a_remote_branch_folder_deletes_them_on_the_remote() {
+    use crate::app::input::context_menu::{MenuCommand, MenuTarget};
+
+    let Some((mut app, root)) = picker_repo("git-delete-remote-branch-folder", false) else {
+        return;
+    };
+    let remote = root.with_extension("remote.git");
+    let _ = std::fs::remove_dir_all(&remote);
+    git_in(
+        root.parent().unwrap(),
+        &["init", "-q", "--bare", remote.to_str().unwrap()],
+    );
+    git_in(
+        &root,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    git_in(&root, &["push", "-q", "origin", "--all"]);
+    app.git_refresh();
+    assert!(app.folder_branches(true, "origin").is_empty());
+
+    let target = MenuTarget::BranchFolder(true, "origin/feature".into());
+    app.open_context_menu(target, (0.0, 0.0));
+    app.run_menu_command(MenuCommand::GitDeleteBranchFolder);
+    press_alert(&mut app, 0);
+    let names: Vec<_> = app.git.branches.iter().map(|b| b.name.as_str()).collect();
+    assert!(
+        !names.iter().any(|n| n.starts_with("origin/feature/"))
+            && names.contains(&"origin/fix/one")
+            && names.contains(&"feature/login"),
+        "{names:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&remote);
 }
 
 /// 提交视图最下面的分支一组：提交卡片紧跟在改动列表下面，分支一组在卡片下面占满剩下的高度；

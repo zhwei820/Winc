@@ -83,8 +83,9 @@ impl App {
         }
     }
 
-    /// 右键点在提交视图分支一组里的一个本地分支目录上：返回它的路径（如 `feature`）。
-    pub(super) fn sidebar_branch_folder_target(&self, x: f32, y: f32) -> Option<String> {
+    /// 右键点在提交视图分支一组里的一个分支目录上：返回是否在远程分支一组，以及它的路径（如
+    /// `feature`、`origin/feature`）。
+    pub(super) fn sidebar_branch_folder_target(&self, x: f32, y: f32) -> Option<(bool, String)> {
         if !self.commit_shown() || self.git.commit.hits_generation != self.git.generation {
             return None;
         }
@@ -92,11 +93,7 @@ impl App {
             return None;
         };
         match self.sidebar_branch_rows().into_iter().nth(i)? {
-            crate::app::git::log::BranchRow::Folder {
-                remote: false,
-                path,
-                ..
-            } => Some(path),
+            crate::app::git::log::BranchRow::Folder { remote, path, .. } => Some((remote, path)),
             _ => None,
         }
     }

@@ -54,6 +54,7 @@ git-branch-delete-local-unmerged-after-remote = Deleted remote branch “{ $remo
 git-branch-folder-delete = Delete Branches in Folder…
 git-branch-folder-delete-confirm = Delete { $count } branches in “{ $folder }/”?
 git-branch-folder-delete-confirm-detail = Only local branches are deleted. Remote branches aren’t affected. { $names }
+git-branch-remote-folder-delete-confirm-detail = Branches are deleted from the remote repository. Local branches aren’t affected. { $names }
 git-branch-folder-force-delete-confirm = { $count } branches in “{ $folder }/” aren’t fully merged. Delete them anyway?
 git-branch-folder-force-delete-confirm-detail = Commits only on these branches may be lost: { $names }
 git-branch-folder-delete-failed = Couldn’t delete { $count } branches: { $errors }
