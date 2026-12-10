@@ -10,6 +10,7 @@ pub(super) mod editing;
 mod hex;
 mod scratch;
 mod text_drag;
+mod timestamp;
 // 格式化的测试用 sh 脚本冒充格式化工具。
 #[cfg(unix)]
 pub(super) mod format;

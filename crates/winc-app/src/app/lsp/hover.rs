@@ -37,8 +37,20 @@ pub(super) struct HoverState {
     lines: Vec<HoverLine>,
     /// 已缓存说明所属文档、版本、查询位置和显示位置。
     cached: Option<(DocumentId, u64, usize, usize)>,
-    /// 缓存的说明是否来自内联提示：同一位置上名字的说明须另行查询。
-    inlay: bool,
+    /// 缓存的说明从哪里来。
+    origin: Origin,
+}
+
+/// 悬停说明的来源。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Origin {
+    /// 服务器对名字的说明。
+    #[default]
+    Server,
+    /// 内联提示的说明：同一位置上名字的说明须另行查询。
+    Inlay,
+    /// 正文中时间戳换算出的时间：不经过语言服务器，没有关联服务器的文档中也显示。
+    Timestamp,
 }
 
 /// 语言服务器说明行的显示类别。
@@ -270,6 +282,7 @@ impl App {
         let (x, y) = point?;
         // 时间戳显示换算后的时间，不再查询语言服务器的说明。
         if matches!(self.pointer.hover, crate::app::Hover::Timestamp(_)) {
+            self.show_timestamp_tip(x, y);
             return None;
         }
         if self.lsp_inlay_tip(x, y) {
@@ -316,7 +329,7 @@ impl App {
             return;
         }
         self.dismiss_lsp_hover();
-        if !self.lsp.hover.inlay
+        if self.lsp.hover.origin == Origin::Server
             && self.lsp.hover.cached.is_some_and(|(doc, revision, at, _)| {
                 (doc, revision, at) == (anchor.doc, anchor.revision, anchor.at)
             })
@@ -357,7 +370,7 @@ impl App {
             })
             .unwrap_or(anchor.at);
         self.lsp.hover.cached = Some((anchor.doc, anchor.revision, anchor.at, display));
-        self.lsp.hover.inlay = false;
+        self.lsp.hover.origin = Origin::Server;
         self.lsp.hover.lines = markup_lines(&hover.contents);
         if !self.lsp.hover.lines.is_empty() {
             self.request_redraw();
@@ -376,15 +389,55 @@ impl App {
             at,
             word: Some((at, at)),
         };
-        if self.lsp.hover.anchor == Some(anchor) && self.lsp.hover.inlay {
+        if self.lsp.hover.anchor == Some(anchor) && self.lsp.hover.origin == Origin::Inlay {
             return;
         }
         self.dismiss_lsp_hover();
         self.lsp.hover.cached = Some((anchor.doc, anchor.revision, at, at));
-        self.lsp.hover.inlay = true;
+        self.lsp.hover.origin = Origin::Inlay;
         self.lsp.hover.lines = markup_lines(std::slice::from_ref(tooltip));
         self.lsp.hover.anchor = Some(anchor);
         self.request_redraw();
+    }
+
+    /// 在窗口坐标 (`x`, `y`) 处的时间戳下方显示换算后的时间，使用与名字的说明相同的卡片：卡片从
+    /// 鼠标所指的字符处开始，指针可以移入卡片选择、复制其中的文字；指针离开时间戳和卡片时收起。
+    fn show_timestamp_tip(&mut self, x: f32, y: f32) {
+        let Some((from, to, epoch)) = self.timestamp_at(x, y) else {
+            return;
+        };
+        let Some(doc) = self.editor.active() else {
+            return;
+        };
+        let anchor = Anchor {
+            doc: doc.id,
+            revision: doc.revision,
+            at: from,
+            word: Some((from, to)),
+        };
+        if self.lsp.hover.anchor == Some(anchor) && self.lsp.hover.origin == Origin::Timestamp {
+            return;
+        }
+        // `pos_at` 取最近的光标位置；左移半格后得到鼠标所在的字符。
+        let display = self
+            .pos_at(x - self.metrics.cell / 2.0, y)
+            .map_or(from, |at| at.clamp(from, to - 1));
+        self.dismiss_lsp_hover();
+        self.lsp.hover.cached = Some((anchor.doc, anchor.revision, from, display));
+        self.lsp.hover.origin = Origin::Timestamp;
+        self.lsp.hover.lines = epoch
+            .describe()
+            .lines()
+            .map(|line| HoverLine::text(line.to_owned()))
+            .collect();
+        self.lsp.hover.anchor = Some(anchor);
+        self.request_redraw();
+    }
+
+    /// 是否需要运行悬停计时：没有提供说明的服务器时，时间戳的卡片也要按时显示和收起。
+    pub(super) fn lsp_hover_wanted(&self) -> bool {
+        matches!(self.pointer.hover, crate::app::Hover::Timestamp(_))
+            || (self.lsp.hover.anchor.is_some() && self.lsp.hover.origin == Origin::Timestamp)
     }
 
     /// 返回语言提示卡片的排版缓存。
@@ -402,7 +455,7 @@ impl App {
         let doc = self.editor.active()?;
         if doc.id != anchor.doc
             || doc.revision != anchor.revision
-            || !doc.lsp_attached()
+            || (self.lsp.hover.origin != Origin::Timestamp && !doc.lsp_attached())
             || self.lsp.hover.lines.is_empty()
             || (anchor.word.is_some() && !self.cursor_inside())
         {

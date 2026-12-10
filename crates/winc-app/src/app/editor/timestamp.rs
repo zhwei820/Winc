@@ -3,7 +3,6 @@
 
 use std::ops::Range;
 
-use cpui_render::Rect;
 use winc_i18n::t;
 
 use super::*;
@@ -132,16 +131,6 @@ impl App {
             return None;
         }
         Some((start + range.start, start + range.end, epoch))
-    }
-
-    /// 鼠标所指时间戳的提示：挂在时间戳上的矩形和提示文字。
-    pub(crate) fn timestamp_tip(&self) -> Option<(Rect, String)> {
-        let (x, y) = self.pointer.mouse;
-        let (from, to, epoch) = self.timestamp_at(x, y)?;
-        let (left, top) = self.anchor_point(from)?;
-        let width = (to - from) as f32 * self.metrics.cell;
-        let anchor = Rect::new(left, top, width, self.fonts.line_height);
-        Some((anchor, epoch.describe()))
     }
 }
 

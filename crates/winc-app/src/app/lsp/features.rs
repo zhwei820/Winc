@@ -288,7 +288,9 @@ impl App {
             symbols |= caps.interactive.symbols;
             None::<()>
         });
-        let a = hover.then(|| self.lsp_hover_tick(now)).flatten();
+        let a = (hover || self.lsp_hover_wanted())
+            .then(|| self.lsp_hover_tick(now))
+            .flatten();
         let b = signature.then(|| self.lsp_signature_tick(now)).flatten();
         let c = completion.then(|| self.lsp_completion_tick(now)).flatten();
         let g = completion
