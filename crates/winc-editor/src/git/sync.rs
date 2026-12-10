@@ -193,6 +193,39 @@ impl Git {
         self.operate(root, &["fetch", "--end-of-options", &remote, &spec])
     }
 
+    /// 从远程 `remote` 获取分支 `branch`（`git fetch <远程> <分支>`），只更新它的远程跟踪分支，
+    /// 不动本地分支。
+    ///
+    /// # Errors
+    ///
+    /// 名字以 `-` 开头、远程没有该分支或连不上远程时返回原因。
+    pub fn fetch_from(&self, root: &Path, remote: &str, branch: &str) -> Result<String, String> {
+        if remote.starts_with('-') || branch.starts_with('-') {
+            return Err(winc_i18n::t!("git-push-no-remote").to_owned());
+        }
+        self.operate(root, &["fetch", "--end-of-options", remote, branch])
+    }
+
+    /// 获取本地分支 `branch` 的上游（按 `branch.<名字>.remote`、`branch.<名字>.merge`），只更新
+    /// 远程跟踪分支，不动本地分支。
+    ///
+    /// # Errors
+    ///
+    /// 没有上游、上游在本仓库（远程为 `.`），或获取失败时返回原因。
+    pub fn fetch_upstream(&self, root: &Path, branch: &str) -> Result<String, String> {
+        let cancel = Cancel::default();
+        let key = |name: &str| format!("branch.{branch}.{name}");
+        let remote = self.config(root, &key("remote"), &cancel);
+        let merge = self.config(root, &key("merge"), &cancel);
+        let (Some(remote), Some(merge)) = (remote, merge) else {
+            return Err(winc_i18n::t!("git-branch-no-upstream", name = branch).to_owned());
+        };
+        if remote == "." {
+            return Err(winc_i18n::t!("git-no-remote").to_owned());
+        }
+        self.fetch_from(root, &remote, &merge)
+    }
+
     /// 本地分支 `branch` 可推送删除的上游：（远程，完整引用，展示名）。
     ///
     /// 按该分支自己的 `branch.<名字>.remote` 与 `branch.<名字>.merge` 计算，与签出后删除上游

@@ -109,8 +109,12 @@ impl App {
         self.git.commit.stashes.track(settled, clock);
     }
 
-    /// 返回储藏一组的高度（逻辑像素），过渡中按时钟插值；没有储藏时为 0。
+    /// 返回储藏一组的高度（逻辑像素），过渡中按时钟插值；没有储藏、或设置里没有打开
+    /// 「储藏」（`git.stashSection`）时为 0。
     pub(crate) fn stash_section_height(&self) -> f32 {
+        if self.config.git_stash_section != Some(true) {
+            return 0.0;
+        }
         (self.git.commit.stashes).height(self.stash_settled_height())
     }
 

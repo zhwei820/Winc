@@ -18,6 +18,10 @@ fn drop_all_stashes_confirms_the_list_and_leaves_a_new_stash() {
     app.git_refresh();
     app.run_action(Action::ShowCommit);
     paint(&mut app);
+    // 储藏一组默认不显示，在设置里打开以后才列出。
+    assert!(app.commit_parts().stashes.is_none());
+    app.config.git_stash_section = Some(true);
+    paint(&mut app);
     let (head, _) = app
         .hits
         .commit

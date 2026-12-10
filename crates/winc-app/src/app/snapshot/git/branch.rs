@@ -419,6 +419,10 @@ fn the_commit_view_lists_branches_below_the_card() {
     let (card, branches) = (parts.card.unwrap(), parts.branches.unwrap());
     assert!(parts.list.bottom() <= card.y && card.bottom() <= branches.y);
     assert!((branches.bottom() - app.layout.sidebar.bottom()).abs() < 0.5);
+    // 默认占一半高度（侧栏太矮时上面至少留 220）。
+    let whole = branches.bottom() - parts.header.y;
+    let half = (whole / 2.0).min(whole - 220.0);
+    assert!((branches.h - half).abs() < 0.5, "{} {half}", branches.h);
 
     let row_of = |app: &App, name: &str| {
         app.sidebar_branch_rows().iter().position(|r| match r {

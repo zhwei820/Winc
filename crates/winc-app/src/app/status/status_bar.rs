@@ -45,6 +45,8 @@ pub enum StatusItem {
     Settings,
     /// 后台检查找到了新版本：点击打开更新窗口。
     Update,
+    /// SOL 价格（`editor.solPrice`）：点击立即重新取一次。
+    SolPrice,
     /// 只读开关：菜单中可把当前文件或全部文件设为只读，或恢复为可以编辑。
     ReadOnly,
     /// 有未经查看即收起的警告或出错时的提醒：点击列出最近的提示。
@@ -92,6 +94,9 @@ impl App {
         if item == StatusItem::Position {
             return self.open_goto();
         }
+        if item == StatusItem::SolPrice {
+            return self.request_sol_price();
+        }
         if item == StatusItem::Update {
             #[cfg(target_os = "macos")]
             crate::macos::check_for_updates(true);
@@ -128,7 +133,8 @@ impl App {
                 | StatusItem::Remote
                 | StatusItem::Notices
                 | StatusItem::Settings
-                | StatusItem::Update,
+                | StatusItem::Update
+                | StatusItem::SolPrice,
                 _,
             ) => return,
         };
@@ -140,6 +146,18 @@ impl App {
         // 窗口内的菜单附在状态栏上方，不遮挡状态栏。
         let bar = self.layout.status;
         self.align_popup(rect.x, Some((bar.y, bar.bottom())));
+    }
+
+    /// 状态栏上是否显示 SOL 价格（`editor.solPrice`，默认为否）。
+    pub(crate) fn sol_price_enabled(&self) -> bool {
+        self.config.sol_price == Some(true)
+    }
+
+    /// 请应用层立即取一次 SOL 价格（见 `winc::sol_price`）；没有事件循环（测试中）时不做什么。
+    pub(in crate::app) fn request_sol_price(&mut self) {
+        if let Some(proxy) = &self.link.proxy {
+            let _ = proxy.send_event(UserEvent::SolPriceTick);
+        }
     }
 
     /// 执行状态栏菜单中选中的 `command`；`id` 不再是当前文档时忽略。

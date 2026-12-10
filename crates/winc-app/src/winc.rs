@@ -6,6 +6,7 @@
 //! 本层统一办理跨窗口的事情：新建窗口、切到前台（[`Request`]）、同步设置、去掉关掉的窗口。
 
 mod quit;
+mod sol_price;
 mod theme_watch;
 
 use std::cell::{Cell, RefCell};
@@ -30,6 +31,7 @@ use crate::cli::Target;
 use crate::instance::{AppLock, Listener};
 use crate::theme::Themes;
 use quit::Quitting;
+pub(crate) use sol_price::{Quote, SolPrice, percent};
 
 /// 窗口在本进程里的编号：建 [`App`] 时就定下（那时系统窗口还没建，没有 [`WindowId`]），
 /// 后台任务送回的事件靠它找回自己的窗口。
@@ -250,6 +252,8 @@ pub struct Shared {
     pub update: RefCell<Option<String>>,
     /// 应用内更新的状态。
     pub update_state: RefCell<UpdateState>,
+    /// 状态栏上的 SOL 价格（见 `sol_price`）。
+    pub sol_price: RefCell<SolPrice>,
     /// 最近生成的窗口背景图层：各窗口共用同一张，没有窗口使用时释放。
     pub wallpaper: RefCell<std::rc::Weak<crate::app::WallpaperLayer>>,
     /// 各窗口的系统窗口；窗口增减时刷新。查询光标下是哪个窗口时用。
@@ -1284,6 +1288,8 @@ impl ApplicationHandler<Envelope> for Winc {
                     crate::updates::check();
                 }
             }
+            UserEvent::SolPriceTick => self.sol_price_tick(),
+            UserEvent::SolPriceFetched(result) => self.sol_price_fetched(result),
             event => {
                 // 发出事件的窗口已经关掉了：后台任务的结果没有窗口接收，直接丢弃。
                 if let Some(app) = self.recipient(envelope.to) {

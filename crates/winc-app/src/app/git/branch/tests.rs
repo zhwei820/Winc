@@ -46,7 +46,7 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
         branch("gone", false, false, None),
     ];
     let items: Vec<MenuEntry> = (0..branches.len())
-        .flat_map(|i| branch_ops(i, &branches, &["feat"], &["gone"], false, true, false))
+        .flat_map(|i| branch_ops(i, &branches, &["feat"], &["gone"], false, true, false, &BranchOp::GROUPS))
         .collect();
     // 当前分支、被占用的（远程分支看同名的本地分支，`origin/main` 在 `main` 上）没有「在新
     // 工作树中签出」。
@@ -70,7 +70,7 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
 fn local_branches_can_be_pulled_and_pushed() {
     use MenuCommand::GitBranch;
     let states = |b: Branch, held: &[&str], busy: bool, remotes: bool| {
-        let entries = branch_ops(0, &[b], held, &[], busy, remotes, false);
+        let entries = branch_ops(0, &[b], held, &[], busy, remotes, false, &BranchOp::GROUPS);
         let state = |op| {
             entries.iter().find_map(|e| match e {
                 MenuEntry::Item(GitBranch(o, _), on) if *o == op => Some(*on),
@@ -126,7 +126,7 @@ fn split_upstream_picks_the_longest_remote_prefix() {
 fn web_links_are_offered_for_branches_on_the_remote() {
     use MenuCommand::GitBranch;
     let offered = |b: Branch, web: bool| {
-        branch_ops(0, &[b], &[], &[], false, true, web)
+        branch_ops(0, &[b], &[], &[], false, true, web, &BranchOp::GROUPS)
             .iter()
             .any(|e| {
                 matches!(
@@ -142,4 +142,45 @@ fn web_links_are_offered_for_branches_on_the_remote() {
     assert!(offered(branch("origin/dev", true, false, None), true));
     assert!(!offered(branch("topic", false, false, None), true));
     assert!(!offered(branch("origin/dev", true, false, None), false));
+}
+
+/// 提交视图分支一组的菜单只列拉取、获取、删除、网页和复制名字，按这个顺序分组；当前分支没有
+/// 删除，远程分支没有拉取但能获取，没有上游的本地分支不能拉取、获取。
+#[test]
+fn the_sidebar_menu_lists_only_the_sidebar_ops() {
+    let ops = |b: Branch, web: bool| -> Vec<Option<(BranchOp, bool)>> {
+        branch_ops(0, &[b], &[], &[], false, true, web, &BranchOp::SIDEBAR)
+            .into_iter()
+            .map(|e| match e {
+                MenuEntry::Item(MenuCommand::GitBranch(op, _), on) => Some((op, on)),
+                _ => None,
+            })
+            .collect()
+    };
+    use BranchOp::*;
+    assert_eq!(
+        ops(branch("dev", false, false, Some("origin/dev")), true),
+        [
+            Some((Pull, true)),
+            Some((Fetch, true)),
+            None,
+            Some((Delete, true)),
+            None,
+            Some((OpenInBrowser, true)),
+            None,
+            Some((CopyName, true)),
+        ]
+    );
+    assert_eq!(
+        ops(branch("main", false, true, Some("origin/main")), false),
+        [Some((Pull, true)), Some((Fetch, true)), None, Some((CopyName, true))]
+    );
+    assert_eq!(
+        ops(branch("origin/dev", true, false, None), false),
+        [Some((Fetch, true)), None, Some((Delete, true)), None, Some((CopyName, true))]
+    );
+    assert_eq!(
+        ops(branch("local", false, false, None), false)[..2],
+        [Some((Pull, false)), Some((Fetch, false))]
+    );
 }

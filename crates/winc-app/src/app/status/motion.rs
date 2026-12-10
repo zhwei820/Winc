@@ -54,6 +54,8 @@ pub enum StatusKey {
     Lsp,
     /// 新版本提示。
     Update,
+    /// SOL 价格。
+    SolPrice,
 }
 
 /// 一项在本帧应显示的内容；`K` 是项的标识，状态栏用 [`StatusKey`]。

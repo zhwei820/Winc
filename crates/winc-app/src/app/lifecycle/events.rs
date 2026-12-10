@@ -730,6 +730,8 @@ impl App {
             | UserEvent::NewWindow
             | UserEvent::UpdateFound(_)
             | UserEvent::UpdateTick
+            | UserEvent::SolPriceTick
+            | UserEvent::SolPriceFetched(_)
             | UserEvent::UpdateState(_)
             | UserEvent::SystemThemeChanged(_)
             | UserEvent::WindowControlsChanged(_)

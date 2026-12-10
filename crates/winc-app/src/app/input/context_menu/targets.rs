@@ -68,6 +68,21 @@ impl App {
         }
     }
 
+    /// 右键点在提交视图分支一组的一个分支上：返回它在分支列表（`GitState::branches`）里的下标；
+    /// 文件夹、提交和文件的行没有菜单。
+    pub(super) fn sidebar_branch_context_target(&self, x: f32, y: f32) -> Option<usize> {
+        if !self.commit_shown() || self.git.commit.hits_generation != self.git.generation {
+            return None;
+        }
+        let CommitTarget::BranchRow(i) = hit(&self.hits.commit, x, y)? else {
+            return None;
+        };
+        match self.sidebar_branch_rows().into_iter().nth(i)? {
+            crate::app::git::log::BranchRow::Branch { index, .. } => Some(index),
+            _ => None,
+        }
+    }
+
     /// 右键点在提交视图里一个仓库的标题行上（标题、折叠箭头、分支或勾选框）：返回该仓库的
     /// 根目录。多仓库时才有这些行；当前仓库与其他仓库、没有更改的仓库都一样，不切换当前仓库。
     pub(super) fn commit_repository_target(&self, x: f32, y: f32) -> Option<PathBuf> {

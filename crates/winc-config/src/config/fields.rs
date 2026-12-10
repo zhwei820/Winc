@@ -665,6 +665,7 @@ const GIT: &[Field] = &[
     bool_field!("trustAllRepositories", git_trust_all_repositories),
     bool_field!("inlineBlame", git_inline_blame),
     bool_field!("commitHistory", git_commit_history),
+    bool_field!("stashSection", git_stash_section),
     bool_field!("lineCounts", git_line_counts),
     bool_field!("autoFetch", git_auto_fetch),
     Field {

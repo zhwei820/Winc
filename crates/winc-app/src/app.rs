@@ -208,6 +208,10 @@ pub enum UserEvent {
     /// 定时检查更新的时刻已到；设置中开启自动检查时执行检查。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateTick,
+    /// 该取 SOL 价格了：定时到了，或点了状态栏上的价格、打开了设置。
+    SolPriceTick,
+    /// 后台取 SOL 价格的结果。
+    SolPriceFetched(Result<crate::winc::Quote, String>),
     /// 应用内更新的状态发生变化。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateState(crate::winc::UpdateState),

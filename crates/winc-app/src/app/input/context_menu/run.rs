@@ -609,7 +609,7 @@ impl App {
             | MenuTarget::Encoding(id)
             | MenuTarget::ReadOnly(id)
             | MenuTarget::Language(id) => self.run_status_command(command, id),
-            MenuTarget::BranchOps(_) => {
+            MenuTarget::BranchOps(_) | MenuTarget::SidebarBranch(_) => {
                 if let MenuCommand::GitBranch(op, i) = command
                     && let Some(branch) = menu.branches.get(i).cloned()
                 {

@@ -151,7 +151,7 @@ impl SettingsPage {
             SettingsPage::Appearance => {
                 // 平滑滚动只在 macOS 上列出：其他平台上滚轮原本就一格一格立即滚动。系统标题栏只在
                 // 其他平台列出：macOS 上标题栏总是和内容融为一体。
-                let mut interface = vec![S::Zoom, S::StatusBar, S::Animations];
+                let mut interface = vec![S::Zoom, S::StatusBar, S::SolPrice, S::Animations];
                 if cfg!(target_os = "macos") {
                     interface.push(S::SmoothScrolling);
                 } else {
@@ -396,6 +396,7 @@ impl SettingsPage {
                         S::GitTree,
                         S::GitLineCounts,
                         S::GitCommitHistory,
+                        S::GitStashSection,
                     ],
                 ),
                 group(
@@ -570,9 +571,12 @@ impl Setting {
             S::Theme | S::LightTheme | S::DarkTheme | S::UiFont | S::UiSize | S::FontWeight => {
                 SettingsPage::Appearance
             }
-            S::Zoom | S::StatusBar | S::Animations | S::SmoothScrolling | S::SystemTitleBar => {
-                SettingsPage::Appearance
-            }
+            S::Zoom
+            | S::StatusBar
+            | S::SolPrice
+            | S::Animations
+            | S::SmoothScrolling
+            | S::SystemTitleBar => SettingsPage::Appearance,
             S::BackgroundImage
             | S::BackgroundFit
             | S::BackgroundOpacity
@@ -676,7 +680,7 @@ impl Setting {
             S::GitInlineBlame | S::GitPullMode | S::GitConfirmPush | S::GitAutoFetch => {
                 SettingsPage::Git
             }
-            S::GitCommitHistory | S::GitLineCounts => SettingsPage::Git,
+            S::GitCommitHistory | S::GitStashSection | S::GitLineCounts => SettingsPage::Git,
             S::GitRememberCredentials | S::GitTrustAllRepositories => SettingsPage::Git,
             S::GitGenerateCommitMessage
             | S::AiBaseUrl

@@ -46,6 +46,8 @@ pub enum BranchOp {
     Compare,
     /// 拉取：当前分支按设置拉取，其他分支快进到上游。
     Pull,
+    /// 获取：取回远程仓库里这个分支（本地分支是它的上游）的新提交，只更新远程跟踪分支。
+    Fetch,
     /// 推送到上游，没有上游时发布。
     Push,
     /// 在浏览器中打开远程仓库里的这个分支（本地分支是它的上游）。
@@ -57,16 +59,24 @@ pub enum BranchOp {
 impl BranchOp {
     /// 操作菜单的各组，顺序就是菜单里的顺序：切换和新建、比较和网页、拉取和推送、合到当前
     /// 分支、重命名和复制、删除。
-    const GROUPS: [&[BranchOp]; 5] = [
+    pub(crate) const GROUPS: [&[BranchOp]; 5] = [
         &[BranchOp::Checkout, BranchOp::NewWorktree, BranchOp::NewFrom],
         &[
             BranchOp::Compare,
             BranchOp::OpenInBrowser,
             BranchOp::CopyWebLink,
         ],
-        &[BranchOp::Pull, BranchOp::Push],
+        &[BranchOp::Pull, BranchOp::Fetch, BranchOp::Push],
         &[BranchOp::Merge, BranchOp::Rebase],
         &[BranchOp::Rename, BranchOp::CopyName, BranchOp::Delete],
+    ];
+
+    /// 提交视图分支一组的右键菜单只列这几项：拉取和获取、删除、网页、复制名字。
+    pub(crate) const SIDEBAR: [&[BranchOp]; 4] = [
+        &[BranchOp::Pull, BranchOp::Fetch],
+        &[BranchOp::Delete],
+        &[BranchOp::OpenInBrowser],
+        &[BranchOp::CopyName],
     ];
 
     /// 菜单里的文字：不写分支名。菜单是从这个分支的那一行弹出来的，另一边总是当前分支。
@@ -82,6 +92,7 @@ impl BranchOp {
             BranchOp::Delete => t!("git-branch-delete"),
             BranchOp::Compare => t!("git-branch-compare-with-current"),
             BranchOp::Pull => t!("menu-git-pull"),
+            BranchOp::Fetch => t!("menu-git-fetch"),
             BranchOp::Push => t!("menu-git-push"),
             BranchOp::OpenInBrowser => t!("git-open-in-browser"),
             BranchOp::CopyWebLink => t!("git-copy-web-link"),
@@ -352,6 +363,7 @@ pub(crate) fn stash_menu(stashes: &[Stash], busy: bool) -> Vec<MenuEntry> {
 /// 不能删除、拉取；`stale` 是被目录已经不在的工作树占着的分支，git 仍然不允许签出、删除，要先
 /// 清理。仓库没有远程（`has_remotes` 为假）时没有「拉取」；远程仓库没有网页（`web` 为假）时
 /// 没有「在浏览器中打开」和「复制网页链接」。远程跟踪分支可以删除（推送删除），但不能重命名。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn branch_ops(
     index: usize,
     branches: &[Branch],
@@ -360,6 +372,7 @@ pub(crate) fn branch_ops(
     busy: bool,
     has_remotes: bool,
     web: bool,
+    groups: &[&[BranchOp]],
 ) -> Vec<MenuEntry> {
     use MenuCommand::GitBranch;
     let Some(branch) = branches.get(index) else {
@@ -371,7 +384,7 @@ pub(crate) fn branch_ops(
             .iter()
             .copied()
             .filter(|op| match op {
-                BranchOp::Pull if !has_remotes => false,
+                BranchOp::Pull | BranchOp::Fetch if !has_remotes => false,
                 // 远程仓库有网页、分支在远程仓库里（远程分支，或有上游的本地分支）时才有网页。
                 BranchOp::OpenInBrowser | BranchOp::CopyWebLink => {
                     web && (branch.remote || branch.upstream.is_some())
@@ -381,6 +394,7 @@ pub(crate) fn branch_ops(
                     op,
                     BranchOp::NewFrom
                         | BranchOp::Pull
+                        | BranchOp::Fetch
                         | BranchOp::Push
                         | BranchOp::Rename
                         | BranchOp::CopyName
@@ -411,6 +425,8 @@ pub(crate) fn branch_ops(
                     BranchOp::Checkout if gone => false,
                     // 没有上游（含上游已被删除）时无从拉取；在其他工作树签出的分支 git 不允许更新。
                     BranchOp::Pull => !busy && branch.upstream.is_some() && !elsewhere,
+                    // 获取不动本地分支：远程分支、有上游的本地分支都能获取。
+                    BranchOp::Fetch => !busy && (branch.remote || branch.upstream.is_some()),
                     _ => !busy,
                 };
                 MenuEntry::Item(GitBranch(op, index), enabled)
@@ -418,7 +434,7 @@ pub(crate) fn branch_ops(
             .collect()
     };
     let mut entries = Vec::new();
-    for group in BranchOp::GROUPS {
+    for &group in groups {
         let group = items(group);
         if !group.is_empty() && !entries.is_empty() {
             entries.push(MenuEntry::Separator);
@@ -663,6 +679,7 @@ impl App {
                 }
             }
             BranchOp::Pull => self.pull_branch(branch),
+            BranchOp::Fetch => self.fetch_branch(&branch),
             BranchOp::Push => self.ask_push_branch(branch),
         }
     }
@@ -699,6 +716,27 @@ impl App {
         let name = branch.name;
         let what = t!("git-op-pull-branch", name = name.as_str());
         self.git_operate(what, move |git, root| git.fast_forward(root, &name));
+    }
+
+    /// 获取分支 `branch`：远程分支取它自己，本地分支取它的上游（见 `Git::fetch_upstream`）。
+    fn fetch_branch(&mut self, branch: &Branch) {
+        let what = t!("git-op-fetch-branch", name = branch.name.as_str());
+        if !branch.remote {
+            let name = branch.name.clone();
+            self.git_operate(what, move |git, root| git.fetch_upstream(root, &name));
+            return;
+        }
+        // 远程分支名是「远程/分支」，远程名里也可以有 `/`：按已知的远程里最长的前缀拆。
+        let split = (self.git.remotes.iter())
+            .filter_map(|r| {
+                let rest = branch.name.strip_prefix(r.as_str())?.strip_prefix('/')?;
+                Some((r.clone(), rest.to_owned()))
+            })
+            .max_by_key(|(remote, _)| remote.len());
+        let Some((remote, name)) = split else {
+            return self.notify(NoticeKind::Error, t!("git-no-remote"));
+        };
+        self.git_operate(what, move |git, root| git.fetch_from(root, &remote, &name));
     }
 
     /// 储藏工作区和暂存区里的改动（含未跟踪的文件），再切换到 `branch`。

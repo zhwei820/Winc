@@ -234,6 +234,11 @@ fn draw_content(
     let hovered = app.pointer.hover == Hover::Status(StatusItem::Update);
     let ink = match update_button(app).filter(|_| key == StatusKey::Update) {
         Some(button) => button.colors(p, hovered).1,
+        None if key == StatusKey::SolPrice => match app.link.shared.sol_price.borrow().rising() {
+            Some(true) => p.git_added,
+            Some(false) => p.git_deleted,
+            None => p.text_muted,
+        },
         None => p.text_muted,
     };
     let picker = matches!(key, StatusKey::Branch | StatusKey::Worktree);
@@ -402,6 +407,47 @@ pub(in crate::view) fn update_tooltip(app: &App) -> Option<String> {
     Some(tip)
 }
 
+/// 返回 SOL 价格的悬停提示：价格、24 小时涨跌幅和最高最低价、取到的时刻和数据源；取价失败时
+/// 写明下面是哪个时刻的旧价格和失败的原因。
+pub(in crate::view) fn sol_price_tooltip(app: &App) -> Option<String> {
+    let state = app.link.shared.sol_price.borrow();
+    let quote = state.quote.as_ref()?;
+    let mut lines = vec![format!("SOL / USD  ${:.2}", quote.price)];
+    let change = quote
+        .change
+        .map_or_else(|| "—".to_owned(), crate::winc::percent);
+    lines.push(t!("workspace-status-sol-change", change = change));
+    if let Some((high, low)) = quote.range {
+        let (high, low) = (format!("{high:.2}"), format!("{low:.2}"));
+        lines.push(t!("workspace-status-sol-range", high = high, low = low));
+    }
+    let time = clock(quote.at);
+    lines.push(match &state.error {
+        Some(error) => t!(
+            "workspace-status-sol-stale",
+            time = time.as_str(),
+            source = quote.source,
+            error = error.as_str()
+        ),
+        None => t!(
+            "workspace-status-sol-updated",
+            time = time.as_str(),
+            source = quote.source
+        ),
+    });
+    lines.push(t!("workspace-status-sol-refresh").to_owned());
+    Some(lines.join("\n"))
+}
+
+/// `at` 的本地时刻「时:分:秒」。
+fn clock(at: std::time::SystemTime) -> String {
+    let secs = at
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let (_, _, _, hour, minute, second) = crate::system::local_time_at(secs as i64);
+    format!("{hour:02}:{minute:02}:{second:02}")
+}
+
 /// 绘制状态栏，并更新路径段和右侧可点击项的命中区域（`StatusState::crumb_hits`、
 /// `StatusState::hits`）。
 pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
@@ -550,6 +596,25 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         &mut motion,
         animate,
         &[StatusKey::Update],
+        items,
+        1.0,
+        bar,
+        &mut right,
+        &mut status_hits,
+    );
+
+    // SOL 价格（`editor.solPrice`）：涨绿跌红，取价失败时灰着显示上一次的价格。点击立即重取。
+    let mut items = Vec::new();
+    let label = app.link.shared.sol_price.borrow().label();
+    if let Some(label) = label.filter(|_| app.sol_price_enabled()) {
+        items.push((StatusKey::SolPrice, label, Some(StatusItem::SolPrice)));
+    }
+    draw_group(
+        frame,
+        app,
+        &mut motion,
+        animate,
+        &[StatusKey::SolPrice],
         items,
         1.0,
         bar,

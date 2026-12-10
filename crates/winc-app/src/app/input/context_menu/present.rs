@@ -129,6 +129,8 @@ impl App {
             MenuTarget::Tree(path)
         } else if let Some((path, m)) = self.search_context_target(x, y) {
             MenuTarget::SearchResult(path, m)
+        } else if let Some(index) = self.sidebar_branch_context_target(x, y) {
+            MenuTarget::SidebarBranch(index)
         } else if let Some(i) = self.stash_context_target(x, y) {
             MenuTarget::StashRow(i)
         } else if let Some(oid) = self.history_context_target(x, y) {
@@ -953,6 +955,7 @@ impl App {
                             running,
                             !self.git.remotes.is_empty(),
                             web,
+                            &crate::app::git::branch::BranchOp::GROUPS,
                         );
                         (all[i].name.clone(), ops)
                     })
@@ -967,15 +970,23 @@ impl App {
             // 目录菜单不经过这里（`App::open_crumb_menu`）。
             MenuTarget::Folder => return,
             MenuTarget::Location(path, worktree) => self.location_row_menu(path, *worktree),
-            MenuTarget::BranchOps(index) => crate::app::git::branch::branch_ops(
-                *index,
-                &self.git.branches,
-                &self.git.held_branches(),
-                &self.git.stale_branches(),
-                self.git.branch.running.is_some(),
-                !self.git.remotes.is_empty(),
-                self.web_repo(None).is_some(),
-            ),
+            MenuTarget::BranchOps(index) | MenuTarget::SidebarBranch(index) => {
+                use crate::app::git::branch::BranchOp;
+                let groups: &[&[BranchOp]] = match target {
+                    MenuTarget::SidebarBranch(_) => &BranchOp::SIDEBAR,
+                    _ => &BranchOp::GROUPS,
+                };
+                crate::app::git::branch::branch_ops(
+                    *index,
+                    &self.git.branches,
+                    &self.git.held_branches(),
+                    &self.git.stale_branches(),
+                    self.git.branch.running.is_some(),
+                    !self.git.remotes.is_empty(),
+                    self.web_repo(None).is_some(),
+                    groups,
+                )
+            }
             MenuTarget::TagOps(index) => {
                 crate::app::git::branch::tag_ops(*index, self.git.branch.running.is_some())
             }
@@ -1103,7 +1114,7 @@ impl App {
 
         // 菜单项是否打勾、显示什么取决于目标，因此先记录目标，再准备菜单项。
         let (branches, stashes) = match target {
-            MenuTarget::BranchOps(_) | MenuTarget::CommitMore => {
+            MenuTarget::BranchOps(_) | MenuTarget::SidebarBranch(_) | MenuTarget::CommitMore => {
                 (self.git.branches.clone(), self.git.stashes.clone())
             }
             MenuTarget::LogCommit(_) | MenuTarget::HistoryCommit(_) => {

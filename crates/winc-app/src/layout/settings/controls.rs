@@ -120,6 +120,7 @@ impl Setting {
             | Setting::DiffInline
             | Setting::DiffCollapse
             | Setting::StatusBar
+            | Setting::SolPrice
             | Setting::FullTabNames
             | Setting::CloseTabOnDoubleClick
             | Setting::NewFileOnDoubleClick
@@ -153,6 +154,7 @@ impl Setting {
             | Setting::GitTrustAllRepositories
             | Setting::GitInlineBlame
             | Setting::GitCommitHistory
+            | Setting::GitStashSection
             | Setting::GitLineCounts
             | Setting::GitAutoFetch
             | Setting::GitTree

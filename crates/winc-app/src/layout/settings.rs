@@ -185,6 +185,8 @@ pub enum Setting {
     HighlightActiveBracketPair,
     /// 显示状态栏。
     StatusBar,
+    /// 在状态栏上显示 SOL 价格（`editor.solPrice`）。
+    SolPrice,
     /// 编辑器的标签按文件名加宽，不截短文件名。
     FullTabNames,
     /// 双击编辑器的标签时关闭该标签（`editor.closeTabOnDoubleClick`）。
@@ -379,6 +381,8 @@ pub enum Setting {
     GitInlineBlame,
     /// 提交视图中的提交历史（`git.commitHistory`）。
     GitCommitHistory,
+    /// 提交视图中的储藏一组（`git.stashSection`）。
+    GitStashSection,
     /// 提交视图中的增删行数（`git.lineCounts`）。
     GitLineCounts,
     /// 定时在后台获取（`git.autoFetch`）。

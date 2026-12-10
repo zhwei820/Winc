@@ -81,6 +81,8 @@ fn checked_files_of_other_repositories_are_committed_alongside() {
     let Some((mut app, a, b)) = two_repositories("git-commit-other-repositories", false) else {
         return;
     };
+    // 收起分支一组：测试窗口矮，它占去的一半高度会把其他仓库的行挤到列表外面。
+    app.git.commit.branches_folded = true;
     app.run_action(Action::ShowCommit);
     paint(&mut app);
     assert_eq!(app.other_group_state(1, None), None);
