@@ -764,6 +764,7 @@ pub fn terminal_menu(
         Item(Paste, running),
         Item(SelectAll, true),
         Separator,
+        Item(CloseTerminal, true),
         Item(TerminalFind, true),
         Item(TerminalClear, running),
         Separator,
@@ -774,7 +775,6 @@ pub fn terminal_menu(
         Item(SplitTerminal, running),
         Item(move_group_command(group.0), group.1),
         Item(MoveTerminalToEditor, true),
-        Item(CloseTerminal, true),
     ]);
     menu
 }
