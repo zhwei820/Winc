@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help dev run release test test-all lint doc bench tidy
+.PHONY: help dev run release install test test-all lint doc bench tidy
 
 # `--new-instance`：不把打开请求交给已经在运行的 winc，调试版自己开窗口。
 ARGS ?= .
@@ -15,6 +15,22 @@ dev: ## 构建并运行调试版（ARGS=路径，默认当前目录）
 release: ## 构建并运行发布版（ARGS=路径，默认当前目录）
 	cargo build --release -p winc-pty
 	cargo run --release -- --new-instance $(ARGS)
+
+# 和应用菜单里「安装命令行工具」一样：`winc` 链接到应用包里的程序，从终端打开时由应用包启动。
+APP_DIR ?= /Applications
+BIN_DIR ?= /usr/local/bin
+
+install: ## 构建发布版应用，装到 APP_DIR（默认 /Applications），命令 winc 链接到 BIN_DIR（仅 macOS）
+	@test "$$(uname)" = Darwin || { echo "make install 只支持 macOS"; exit 1; }
+	cargo xtask app
+	rm -rf "$(APP_DIR)/winc.app"
+	ditto target/release/bundle/winc.app "$(APP_DIR)/winc.app"
+	@if [ -w "$(BIN_DIR)" ] || { [ ! -e "$(BIN_DIR)" ] && mkdir -p "$(BIN_DIR)" 2>/dev/null; }; then \
+		ln -sfn "$(APP_DIR)/winc.app/Contents/MacOS/winc" "$(BIN_DIR)/winc"; \
+	else \
+		sudo mkdir -p "$(BIN_DIR)" && sudo ln -sfn "$(APP_DIR)/winc.app/Contents/MacOS/winc" "$(BIN_DIR)/winc"; \
+	fi
+	@echo "已安装 $(APP_DIR)/winc.app，命令 $(BIN_DIR)/winc"
 
 test: ## 测试 HEAD 以来改动涉及的 crate
 	cargo xtask test

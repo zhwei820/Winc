@@ -232,20 +232,12 @@ impl App {
     }
 
     /// 点了提交视图分支一组的第 `i` 行（[`App::sidebar_branch_rows`] 的下标）：组、目录收起或
-    /// 展开，分支、提交展开或收起，文件打开差异；双击分支签出它。
-    pub(in crate::app) fn press_sidebar_branch_row(&mut self, i: usize, double: bool) {
+    /// 展开，分支、提交展开或收起，文件打开差异。切换分支在右键菜单里。
+    pub(in crate::app) fn press_sidebar_branch_row(&mut self, i: usize) {
         let Some(row) = self.sidebar_branch_rows().into_iter().nth(i) else {
             return;
         };
         match row {
-            BranchRow::Branch { index, .. } if double => {
-                let branch = self.git.branches.get(index).filter(|b| !b.current).cloned();
-                if let Some(branch) = branch {
-                    // 第一下已经展开了，签出时收回去。
-                    self.toggle_tree_branch(index);
-                    self.run_branch_op(crate::app::git::branch::BranchOp::Checkout, branch);
-                }
-            }
             BranchRow::Branch { index, .. } => self.toggle_tree_branch(index),
             BranchRow::TreeCommit { branch, commit, .. } => {
                 self.toggle_tree_commit(&branch, commit)

@@ -71,8 +71,9 @@ impl BranchOp {
         &[BranchOp::Rename, BranchOp::CopyName, BranchOp::Delete],
     ];
 
-    /// 提交视图分支一组的右键菜单只列这几项：拉取和获取、删除、网页、复制名字。
-    pub(crate) const SIDEBAR: [&[BranchOp]; 4] = [
+    /// 提交视图分支一组的右键菜单只列这几项：切换、拉取和获取、删除、网页、复制名字。
+    pub(crate) const SIDEBAR: [&[BranchOp]; 5] = [
+        &[BranchOp::Checkout],
         &[BranchOp::Pull, BranchOp::Fetch],
         &[BranchOp::Delete],
         &[BranchOp::OpenInBrowser],

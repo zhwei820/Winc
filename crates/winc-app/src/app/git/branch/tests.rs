@@ -144,8 +144,8 @@ fn web_links_are_offered_for_branches_on_the_remote() {
     assert!(!offered(branch("origin/dev", true, false, None), false));
 }
 
-/// 提交视图分支一组的菜单只列拉取、获取、删除、网页和复制名字，按这个顺序分组；当前分支没有
-/// 删除，远程分支没有拉取但能获取，没有上游的本地分支不能拉取、获取。
+/// 提交视图分支一组的菜单只列切换、拉取、获取、删除、网页和复制名字，按这个顺序分组；当前分支
+/// 没有切换和删除，远程分支没有拉取但能获取、切换，没有上游的本地分支不能拉取、获取。
 #[test]
 fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     let ops = |b: Branch, web: bool| -> Vec<Option<(BranchOp, bool)>> {
@@ -161,6 +161,8 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     assert_eq!(
         ops(branch("dev", false, false, Some("origin/dev")), true),
         [
+            Some((Checkout, true)),
+            None,
             Some((Pull, true)),
             Some((Fetch, true)),
             None,
@@ -177,10 +179,18 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     );
     assert_eq!(
         ops(branch("origin/dev", true, false, None), false),
-        [Some((Fetch, true)), None, Some((Delete, true)), None, Some((CopyName, true))]
+        [
+            Some((Checkout, true)),
+            None,
+            Some((Fetch, true)),
+            None,
+            Some((Delete, true)),
+            None,
+            Some((CopyName, true))
+        ]
     );
     assert_eq!(
-        ops(branch("local", false, false, None), false)[..2],
+        ops(branch("local", false, false, None), false)[2..4],
         [Some((Pull, false)), Some((Fetch, false))]
     );
 }

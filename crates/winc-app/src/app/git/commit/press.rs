@@ -46,11 +46,7 @@ impl App {
                     };
                 }
             }
-            CommitTarget::BranchRow(i) => {
-                let (x, y) = self.pointer.mouse;
-                let double = self.click_count(x, y) >= 2;
-                self.press_sidebar_branch_row(i, double);
-            }
+            CommitTarget::BranchRow(i) => self.press_sidebar_branch_row(i),
             CommitTarget::History(target) => self.press_history(target),
             CommitTarget::Stashes
             | CommitTarget::StashDropAll
