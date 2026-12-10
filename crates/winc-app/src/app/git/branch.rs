@@ -215,6 +215,10 @@ pub(super) enum Then {
     /// 要删除的分支未完全合并：确认以后强制删除（[`App::confirm_force_delete_branch`]），不说
     /// 做完了；内容是分支名，以及确认时是否勾选一并删除上游远程。
     ConfirmForceDelete(String, bool),
+    /// 删除目录下的分支时有的未完全合并：确认以后强制删除它们
+    /// （[`App::confirm_force_delete_folder`]），不说做完了；内容是目录、这些分支，以及其余分支
+    /// 删除失败时要提示的话。
+    ConfirmForceDeleteFolder(String, Vec<String>, Option<String>),
 }
 
 /// 一次操作的结果。
@@ -1192,6 +1196,7 @@ impl App {
                         Then::ConfirmRemove(_)
                         | Then::ConfirmForcePush(_)
                         | Then::ConfirmForceDelete(..)
+                        | Then::ConfirmForceDeleteFolder(..)
                         | Then::RebasePlan(_)
                         | Then::History(_),
                     )) => {}
@@ -1228,6 +1233,12 @@ impl App {
                 Ok((_, Then::History(loaded))) => self.history_loaded(*loaded),
                 Ok((_, Then::ConfirmForceDelete(name, also_remote))) => {
                     self.confirm_force_delete_branch(name, also_remote)
+                }
+                Ok((_, Then::ConfirmForceDeleteFolder(folder, names, warning))) => {
+                    if let Some(warning) = warning {
+                        self.notify(NoticeKind::Warning, warning);
+                    }
+                    self.confirm_force_delete_folder(folder, names);
                 }
                 Ok((summary, then)) => {
                     if summary.is_empty() {
@@ -1331,6 +1342,7 @@ fn abort_what(operation: Operation) -> &'static str {
     }
 }
 
+mod folder;
 pub(crate) mod picker;
 
 #[cfg(test)]

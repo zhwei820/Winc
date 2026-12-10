@@ -251,7 +251,14 @@ fn custom_keys_replace_the_preset_and_take_the_key() {
 fn zz_probe_ctrl_r_terminal() {
     for os in ALL_OS {
         let table = Preset::VsCode.bindings(os);
-        let b = table.iter().find(|b| b.action == Action::OpenRecent).unwrap();
-        eprintln!("{os:?} {:?} {:?}", b, lookup(&table, b.first, None, Context::Terminal));
+        let b = table
+            .iter()
+            .find(|b| b.action == Action::OpenRecent)
+            .unwrap();
+        eprintln!(
+            "{os:?} {:?} {:?}",
+            b,
+            lookup(&table, b.first, None, Context::Terminal)
+        );
     }
 }

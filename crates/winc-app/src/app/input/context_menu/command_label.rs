@@ -273,6 +273,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::LogAuthor(_) | MenuCommand::FormRemote(_) => "",
         MenuCommand::GitAbort => t!("git-operation-abort"),
         MenuCommand::GitBranch(op, _) => op.label(),
+        MenuCommand::GitDeleteBranchFolder => t!("git-branch-folder-delete"),
         MenuCommand::Language(i) | MenuCommand::SkipOnSave(i) => {
             winc_syntax::languages().get(i).map_or("", |l| l.name)
         }

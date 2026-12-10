@@ -405,6 +405,37 @@ fn deleting_a_branch_can_take_its_same_named_pair() {
     let _ = std::fs::remove_dir_all(&remote);
 }
 
+/// 删除本地分支目录下的分支：只删这个目录下的，未完全合并的再确认一次才强制删除。
+#[test]
+fn deleting_a_branch_folder_deletes_its_branches() {
+    use crate::app::input::context_menu::{MenuCommand, MenuTarget};
+
+    let Some((mut app, root)) = picker_repo("git-delete-branch-folder", false) else {
+        return;
+    };
+    git_in(&root, &["switch", "-q", "-c", "feature/wip"]);
+    git_in(&root, &["commit", "-q", "--allow-empty", "-m", "wip"]);
+    git_in(&root, &["switch", "-q", "main"]);
+    app.git_refresh();
+
+    let target = MenuTarget::BranchFolder("feature".into());
+    app.open_context_menu(target, (0.0, 0.0));
+    app.run_menu_command(MenuCommand::GitDeleteBranchFolder);
+    press_alert(&mut app, 0);
+    let names: Vec<_> = app.git.branches.iter().map(|b| b.name.as_str()).collect();
+    assert!(names.contains(&"feature/wip"), "{names:?}");
+    assert!(!names.contains(&"feature/login"), "{names:?}");
+
+    // 未合并的 `feature/wip` 再确认一次才删。
+    press_alert(&mut app, 0);
+    let names: Vec<_> = app.git.branches.iter().map(|b| b.name.as_str()).collect();
+    assert!(
+        !names.iter().any(|n| n.starts_with("feature/")) && names.contains(&"fix/one"),
+        "{names:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 提交视图最下面的分支一组：提交卡片紧跟在改动列表下面，分支一组在卡片下面占满剩下的高度；
 /// 点分支展开它的提交，点提交展开文件；收起这一组以后卡片回到视图底部。
 #[test]

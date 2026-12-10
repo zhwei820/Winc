@@ -46,7 +46,18 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
         branch("gone", false, false, None),
     ];
     let items: Vec<MenuEntry> = (0..branches.len())
-        .flat_map(|i| branch_ops(i, &branches, &["feat"], &["gone"], false, true, false, &BranchOp::GROUPS))
+        .flat_map(|i| {
+            branch_ops(
+                i,
+                &branches,
+                &["feat"],
+                &["gone"],
+                false,
+                true,
+                false,
+                &BranchOp::GROUPS,
+            )
+        })
         .collect();
     // 当前分支、被占用的（远程分支看同名的本地分支，`origin/main` 在 `main` 上）没有「在新
     // 工作树中签出」。
@@ -175,7 +186,12 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     );
     assert_eq!(
         ops(branch("main", false, true, Some("origin/main")), false),
-        [Some((Pull, true)), Some((Fetch, true)), None, Some((CopyName, true))]
+        [
+            Some((Pull, true)),
+            Some((Fetch, true)),
+            None,
+            Some((CopyName, true))
+        ]
     );
     assert_eq!(
         ops(branch("origin/dev", true, false, None), false),

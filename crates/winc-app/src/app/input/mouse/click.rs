@@ -65,8 +65,9 @@ impl App {
     /// 名字在远端主机上于后台提交，完成时按 [`App::name_input_holds_focus`] 决定是否改动焦点。
     fn settle_outside_press(&mut self) {
         if self.overlays.picker.open {
-            self.pointer.closed_picker =
-                self.picker_lists_branches().then_some(self.overlays.picker.anchor);
+            self.pointer.closed_picker = self
+                .picker_lists_branches()
+                .then_some(self.overlays.picker.anchor);
             self.close_picker();
             return;
         }

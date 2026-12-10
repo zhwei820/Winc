@@ -202,6 +202,24 @@ impl App {
         }
     }
 
+    /// 右键点在分支面板的一个本地分支目录上：返回它的路径（如 `feature`）。
+    pub(in crate::app) fn log_branch_folder_target(&self, x: f32, y: f32) -> Option<String> {
+        if !self.log_active() {
+            return None;
+        }
+        let LogTarget::BranchRow(i) = crate::layout::hit(&self.hits.log, x, y)? else {
+            return None;
+        };
+        match self.log_branch_rows().into_iter().nth(i)? {
+            BranchRow::Folder {
+                remote: false,
+                path,
+                ..
+            } => Some(path),
+            _ => None,
+        }
+    }
+
     /// 分支面板露出的比例：关着为 0，开着为 1，打开、关闭途中在两者之间。
     pub(crate) fn log_branches_shown(&self) -> f32 {
         let open = f32::from(u8::from(self.state.log_branches.unwrap_or(true)));

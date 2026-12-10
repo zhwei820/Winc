@@ -21,10 +21,16 @@ pub fn import(args: &[String]) -> Result<bool, String> {
             other => return Err(format!("vscode-recents 不认识参数 {other}")),
         }
     }
-    let user = from.or_else(default_user_dir).ok_or("找不到 VS Code 的 User 目录，用 --from 指定")?;
+    let user = from
+        .or_else(default_user_dir)
+        .ok_or("找不到 VS Code 的 User 目录，用 --from 指定")?;
     let mut folders = opened_folders(&user.join("workspaceStorage"))?;
     folders.sort_by(|a, b| b.1.cmp(&a.1));
-    println!("VS Code（{}）打开过 {} 个本机文件夹", user.display(), folders.len());
+    println!(
+        "VS Code（{}）打开过 {} 个本机文件夹",
+        user.display(),
+        folders.len()
+    );
 
     let state_path = winc_config::state_path().ok_or("找不到 winc 的状态文件")?;
     if dry_run {

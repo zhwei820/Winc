@@ -616,6 +616,11 @@ impl App {
                     self.run_branch_op(op, branch);
                 }
             }
+            MenuTarget::BranchFolder(folder) => {
+                if command == MenuCommand::GitDeleteBranchFolder {
+                    self.confirm_delete_branch_folder(folder);
+                }
+            }
             MenuTarget::TagOps(_) => {
                 if let MenuCommand::PickerTag(op, i) = command {
                     self.run_picker_tag(op, i);

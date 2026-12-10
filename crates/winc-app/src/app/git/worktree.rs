@@ -437,6 +437,7 @@ impl App {
             | Then::ConfirmRemove(_)
             | Then::ConfirmForcePush(_)
             | Then::ConfirmForceDelete(..)
+            | Then::ConfirmForceDeleteFolder(..)
             | Then::RebasePlan(_)
             | Then::History(_)
             | Then::Warn(_) => return,
