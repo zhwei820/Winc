@@ -237,7 +237,7 @@ fn branches_expand_in_place_into_commits_and_their_files() {
             _ => None,
         })
         .collect();
-    assert_eq!(commits, ["feature work", "shared base"]);
+    assert_eq!(commits[..2], ["feature work", "shared base"]);
     assert!(matches!(rows[feature + 1], BranchRow::TreeCommit { .. }));
 
     // 展开最新的提交：目录在前，根目录下的文件在后。

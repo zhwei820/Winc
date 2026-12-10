@@ -90,6 +90,10 @@ fn outline(rows: &[BranchRow]) -> Vec<String> {
             BranchRow::Branch { depth, label, .. } => format!("{}{label}", "  ".repeat(*depth)),
             BranchRow::Create(name) => format!("+ {name}"),
             BranchRow::CurrentHead(label) => label.clone(),
+            BranchRow::TreeCommit { .. }
+            | BranchRow::TreeDir { .. }
+            | BranchRow::TreeFile { .. }
+            | BranchRow::TreeNote { .. } => unreachable!("只出现在日志的分支面板"),
         })
         .collect()
 }
