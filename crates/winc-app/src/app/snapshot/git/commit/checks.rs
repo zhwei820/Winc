@@ -482,3 +482,52 @@ fn deletions_staged_in_the_terminal_commit() {
     assert!(git(&["status", "--porcelain"]).contains("?? Cargo.toml"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 切换到改动列表里的文件时，提交视图选中它：收起的上级目录展开，不打开差异，当前标签不变。
+#[test]
+fn commit_view_reveals_the_active_file() {
+    let dir = search_folder("git-commit-reveal");
+    if !make_repo(&dir) {
+        return;
+    }
+    let mut app = app_with(&dir, false);
+    app.settings_toggle(Setting::GitModule);
+    if git_unusable(&app) {
+        return;
+    }
+    app.git.commit.set_flat(false);
+    assert!(app.run_action(Action::ShowCommit));
+    paint(&mut app);
+
+    // 点 `src` 目录那一行收起它。
+    let rows = app.commit_rows();
+    let src = rows
+        .iter()
+        .position(|r| matches!(r, CommitRow::Dir { dir, .. } if dir == Path::new("src")))
+        .unwrap();
+    let list = app.commit_parts().list;
+    let y = list.y + src as f32 * COMMIT_ROW + 4.0;
+    click(&mut app, (list.x + list.w / 2.0, y));
+    assert!(
+        app.git
+            .commit
+            .dir_collapsed(CommitGroup::Changes, Path::new("src"))
+    );
+
+    let file = app.git.root.clone().unwrap().join("src/new.rs");
+    app.open_path(&file);
+    let tabs = app.editor.documents.len();
+    assert_eq!(app.git.commit.selected.as_deref(), Some(file.as_path()));
+    assert!(
+        !app.git
+            .commit
+            .dir_collapsed(CommitGroup::Changes, Path::new("src"))
+    );
+    assert_eq!(
+        app.editor.active().unwrap().path.as_deref(),
+        Some(file.as_path())
+    );
+    assert_eq!(app.editor.documents.len(), tabs);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

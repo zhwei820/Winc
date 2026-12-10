@@ -206,6 +206,20 @@ impl CommitState {
         self.layout += 1;
     }
 
+    /// 展开各组里 `file`（相对仓库根目录）的各级上级目录；有收起着的时返回 `true`。
+    pub(super) fn expand_dirs_to(&mut self, file: &Path) -> bool {
+        let mut changed = false;
+        for dirs in &mut self.collapsed_dirs {
+            for dir in file.ancestors().skip(1) {
+                changed |= dirs.remove(dir);
+            }
+        }
+        if changed {
+            self.layout += 1;
+        }
+        changed
+    }
+
     /// 收起或展开组 `group` 里的目录 `dir`。
     pub(super) fn toggle_dir(&mut self, group: CommitGroup, dir: PathBuf) {
         let dirs = &mut self.collapsed_dirs[group.index()];

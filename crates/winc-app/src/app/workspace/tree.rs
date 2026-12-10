@@ -704,6 +704,7 @@ impl App {
     pub(in crate::app) fn auto_reveal_active(&mut self) {
         if self.auto_reveal() {
             self.reveal_active();
+            self.reveal_active_in_commit();
         }
     }
 
@@ -745,7 +746,7 @@ impl App {
     ///
     /// [`Document::opened_path`]: winc_editor::Document::opened_path
     /// [`DiffView::disk_path`]: winc_editor::diff_view::DiffView::disk_path
-    fn active_tree_path(&self) -> Option<PathBuf> {
+    pub(in crate::app) fn active_tree_path(&self) -> Option<PathBuf> {
         let doc = self.editor.active()?;
         if let Some(path) = doc.opened_path.as_deref()
             && let Some(ws) = &self.editor.workspace

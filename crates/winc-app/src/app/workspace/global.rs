@@ -461,6 +461,9 @@ impl App {
         }
         // 其他位置的状态和增删行数只在提交视图里看得见，看不见的时候没有读。
         if view == SidebarView::Commit {
+            if self.auto_reveal() {
+                self.reveal_active_in_commit();
+            }
             self.git_read_summaries();
             self.git_count_lines();
         }

@@ -480,6 +480,35 @@ impl App {
         self.reveal_commit_selection();
     }
 
+    /// 当前标签的文件在改动列表里时选中它并滚到露出来，收起的上级目录先展开；不打开差异预览，
+    /// 当前标签不变。提交视图没在显示、文件不在列表里、或已在多选的选区里时不动。
+    pub(in crate::app) fn reveal_active_in_commit(&mut self) {
+        if !self.commit_shown() {
+            return;
+        }
+        let (Some(path), Some(root)) = (self.active_tree_path(), self.git.root.clone()) else {
+            return;
+        };
+        let listed =
+            (self.git.status.as_ref()).is_some_and(|s| s.entries.iter().any(|e| e.path == path));
+        if !listed || (self.commit_multi_selected() && self.commit_is_selected(&path)) {
+            return;
+        }
+        if let Ok(rel) = path.strip_prefix(&root) {
+            self.git.commit.expand_dirs_to(rel);
+        }
+        let commit = &mut self.git.commit;
+        if commit.selected.as_ref() != Some(&path) || commit.other_selected.is_some() {
+            commit.other_selected = None;
+            commit.cursor = None;
+            commit.marked.clear();
+            commit.anchor = Some(path.clone());
+            commit.selected = Some(path);
+        }
+        self.reveal_commit_selection();
+        self.request_redraw();
+    }
+
     /// 让选中的文件露在列表里：盖在固定的组、目录下面、或者已滚出列表时，滚到它正好露出来。
     pub(in crate::app) fn reveal_commit_selection(&mut self) {
         // 当前仓库一节收起着：选中的文件不在列表里，不滚动（键盘移动选中时先展开，见
