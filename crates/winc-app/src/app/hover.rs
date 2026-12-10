@@ -148,6 +148,8 @@ pub enum Hover {
     Blame(usize),
     /// 行尾当前行追溯标注，参数为行序号（从 0 起）。
     InlineBlame(usize),
+    /// 正文中的 Unix 时间戳，参数是它在文档中的起点（字符偏移）。
+    Timestamp(usize),
 }
 
 impl Hover {
@@ -207,6 +209,7 @@ impl Hover {
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownLinkText(_)
                 | Hover::TerminalLink(..)
+                | Hover::Timestamp(_)
                 | Hover::Search(_)
                 | Hover::Panel(
                     PanelButton::OpenFolder

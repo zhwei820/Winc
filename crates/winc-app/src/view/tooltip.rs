@@ -283,6 +283,7 @@ fn link_tip(app: &App) -> Option<(Rect, String)> {
             let hint = t!("preview-markdown-link-hint", key = key);
             (anchor, format!("{target}\n{hint}"))
         }
+        Hover::Timestamp(_) => app.timestamp_tip()?,
         // Markdown 预览中的链接：提示地址，脚注的编号提示脚注的内容；可编辑的预览中另起一行
         // 说明怎样打开。
         Hover::MarkdownLink(i) | Hover::MarkdownLinkText(i) if !app.markdown_link_is_control(i) => {

@@ -268,6 +268,10 @@ impl App {
         }
         self.lsp.hover.due = None;
         let (x, y) = point?;
+        // 时间戳显示换算后的时间，不再查询语言服务器的说明。
+        if matches!(self.pointer.hover, crate::app::Hover::Timestamp(_)) {
+            return None;
+        }
         if self.lsp_inlay_tip(x, y) {
             return None;
         }

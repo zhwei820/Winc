@@ -25,6 +25,7 @@ pub(super) mod paste;
 pub(super) mod scrollbar;
 pub(super) mod sticky;
 pub(super) mod symbols;
+pub(crate) mod timestamp;
 
 /// 编辑区跨帧复用的缓存和待采用的计算结果。
 pub(crate) struct EditorCaches {

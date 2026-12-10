@@ -357,6 +357,9 @@ impl App {
             {
                 Hover::LspDiagnostic(index)
             }
+            Target::Editor if let Some((from, ..)) = self.timestamp_at(x, y) => {
+                Hover::Timestamp(from)
+            }
             Target::Gutter => Hover::Gutter,
             Target::TerminalDivider(dock) => Hover::TerminalDivider(dock),
             Target::GitPanel(hit) => Hover::GitPanel(hit),

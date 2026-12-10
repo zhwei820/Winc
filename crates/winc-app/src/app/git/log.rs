@@ -19,7 +19,7 @@ pub(crate) mod menus;
 mod parts;
 mod picked;
 mod repository;
-mod time;
+pub(crate) mod time;
 mod tree;
 
 use arrive::LOG_SEEK_LIMIT;
