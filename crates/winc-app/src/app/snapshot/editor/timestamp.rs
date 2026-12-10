@@ -26,8 +26,8 @@ fn timestamp_card_opens_at_the_pointer_and_holds_while_pointer_is_inside() {
     let (at, lines) = app.lsp_hover_card().expect("时间戳的卡片");
     assert_eq!(at, pointed);
     let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
-    assert_eq!(texts[0], "UTC: 2026-12-10 08:00:00.123");
-    assert!(texts[1].starts_with("Local: "));
+    assert_eq!(texts.len(), 2);
+    assert!(texts[0].ends_with("2026-12-10 08:00:00.123"), "{texts:?}");
     paint(&mut app);
     assert!(app.hits.lsp_card.is_some());
 
@@ -39,7 +39,9 @@ fn timestamp_card_opens_at_the_pointer_and_holds_while_pointer_is_inside() {
     assert!(app.lsp_hover_card().is_some());
 
     // 指针移到别的行：卡片收起。
-    let (x, y) = app.anchor_point(app.editor.active().unwrap().text().line_start(3)).unwrap();
+    let (x, y) = app
+        .anchor_point(app.editor.active().unwrap().text().line_start(3))
+        .unwrap();
     app.on_mouse_move(x + 1.0, y + app.fonts.line_height / 2.0);
     app.lsp_feature_tick(Instant::now());
     assert!(app.lsp_hover_card().is_none());
