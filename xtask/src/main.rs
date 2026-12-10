@@ -25,6 +25,8 @@
 //! cargo xtask vim-fixtures     用本机的 vim 9.1 执行 Vim 模式的对照用例，写入录制文件
 //!     [--check] [--full]        --check 只比较不写入；--full 把全部组合录制到 target 下
 //!     [--vim 路径]              默认使用 /usr/bin/vim
+//! cargo xtask vscode-recents   把 VS Code 打开过的文件夹按打开时间并入 winc 的最近目录
+//!     [--from 目录] [--dry-run]  --from 指定 VS Code 的 User 目录；--dry-run 只列出不写入
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -45,6 +47,7 @@ mod server;
 mod sparkle;
 mod syntax;
 mod vim;
+mod vscode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -77,6 +80,7 @@ fn main() -> ExitCode {
         Some("tidy") => dev::tidy().map(|()| true),
         Some("vim-fixtures") => vim::fixtures(&args[1..]),
         Some("syntax") => syntax::run(&args[1..]),
+        Some("vscode-recents") => vscode::import(&args[1..]),
         Some("bench") => {
             // 至少测一次，否则没有样本可排序、无法取出中位数。
             let runs = args
@@ -88,7 +92,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "用法：cargo xtask samples | bench [次数] | app [--target 目标] [--no-build] | icons 目录 | server [目标…] | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | test [--all] [--base 提交] [-- 参数] | tidy | vim-fixtures [--check] [--full] [--vim 路径]"
+                "用法：cargo xtask samples | bench [次数] | app [--target 目标] [--no-build] | icons 目录 | server [目标…] | sparkle | linux-appcast 目录 地址 AppImage… | windows-appcast 目录 地址 安装包… | dmg [--app 路径] [--output 路径] | test [--all] [--base 提交] [-- 参数] | tidy | vim-fixtures [--check] [--full] [--vim 路径] | vscode-recents [--from 目录] [--dry-run]"
             );
             return ExitCode::from(2);
         }

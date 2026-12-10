@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help dev run release install test test-all lint doc bench tidy
+.PHONY: help dev run release install import-vscode test test-all lint doc bench tidy
 
 # `--new-instance`：不把打开请求交给已经在运行的 winc，调试版自己开窗口。
 ARGS ?= .
@@ -31,6 +31,10 @@ install: ## 构建发布版应用，装到 APP_DIR（默认 /Applications），�
 		sudo mkdir -p "$(BIN_DIR)" && sudo ln -sfn "$(APP_DIR)/winc.app/Contents/MacOS/winc" "$(BIN_DIR)/winc"; \
 	fi
 	@echo "已安装 $(APP_DIR)/winc.app，命令 $(BIN_DIR)/winc"
+
+# winc 开着时也可以导入：winc 写状态前会重新读文件；新窗口里看得到导入的目录。
+import-vscode: ## 把 VS Code 打开过的文件夹并入最近目录（FROM=VS Code 的 User 目录，DRY=1 只列出）
+	cargo xtask vscode-recents $(if $(FROM),--from "$(FROM)") $(if $(DRY),--dry-run)
 
 test: ## 测试 HEAD 以来改动涉及的 crate
 	cargo xtask test

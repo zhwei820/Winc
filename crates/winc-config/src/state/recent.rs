@@ -1,6 +1,6 @@
 //! 最近列表的打开时间、移除和别名。
 
-use super::{BTreeMap, Json, MAX_RECENT_FILES, Path, PathBuf, State};
+use super::{BTreeMap, Json, MAX_RECENT, MAX_RECENT_FILES, Path, PathBuf, State};
 
 /// 最近列表的附加状态。
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -73,6 +73,28 @@ impl State {
         for (file, time) in files {
             self.remember_file(file, *time);
         }
+    }
+
+    /// 并入别处记下的最近目录 `folders`（路径、打开时间）：按打开时间排入列表，列表中已有的
+    /// 不变，超出 [`MAX_RECENT`] 的从末尾移除。返回留在列表中的新目录数。
+    pub fn import_recent_folders(&mut self, folders: &[(PathBuf, u64)]) -> usize {
+        let mut added = Vec::new();
+        for (folder, time) in folders {
+            if self.recent.contains(folder) {
+                continue;
+            }
+            let times = &mut self.recent_details.folder_times;
+            let at = (self.recent.iter())
+                .position(|path| times.get(path).is_none_or(|&known| known <= *time))
+                .unwrap_or(self.recent.len());
+            self.recent.insert(at, folder.clone());
+            times.insert(folder.clone(), *time);
+            added.push(folder);
+        }
+        self.recent.truncate(MAX_RECENT);
+        self.prune_recent_details();
+        self.assign_badges();
+        added.iter().filter(|f| self.recent.contains(f)).count()
     }
 
     /// 返回目录 `folder` 的别名；目录组返回现场中的组名。

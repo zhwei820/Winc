@@ -247,6 +247,34 @@ fn recent_list_moves_to_front_and_is_capped() {
 }
 
 #[test]
+fn imported_folders_are_placed_by_time_and_keep_known_entries() {
+    let mut state = State::default();
+    state.remember_recent_folder(Path::new("/old"), 100);
+    state.remember_recent_folder(Path::new("/new"), 300);
+
+    let added = state.import_recent_folders(&[
+        (PathBuf::from("/middle"), 200),
+        (PathBuf::from("/new"), 50),
+        (PathBuf::from("/oldest"), 10),
+    ]);
+
+    assert_eq!(added, 2);
+    let order: Vec<&str> = state.recent.iter().map(|p| p.to_str().unwrap()).collect();
+    assert_eq!(order, ["/new", "/middle", "/old", "/oldest"]);
+    assert_eq!(state.recent_opened(Path::new("/new"), true), Some(300));
+    assert_eq!(state.recent_opened(Path::new("/middle"), true), Some(200));
+    assert!(state.badges.iter().any(|(p, _)| p == Path::new("/middle")));
+
+    // 列表已满时，比列表中都旧的目录排不进来。
+    let mut full = State::default();
+    for i in 0..MAX_RECENT {
+        full.remember_recent_folder(Path::new(&format!("/p{i}")), 1000 + i as u64);
+    }
+    assert_eq!(full.import_recent_folders(&[(PathBuf::from("/x"), 1)]), 0);
+    assert_eq!(full.recent.len(), MAX_RECENT);
+}
+
+#[test]
 fn window_frames_need_a_usable_size_and_may_have_no_position() {
     let read = |text: &str| State::parse(text).window;
     let frame = read(r#"{"window":{"width":800,"height":600,"scale":1}}"#).unwrap();
