@@ -65,6 +65,8 @@ impl App {
     /// 名字在远端主机上于后台提交，完成时按 [`App::name_input_holds_focus`] 决定是否改动焦点。
     fn settle_outside_press(&mut self) {
         if self.overlays.picker.open {
+            self.pointer.closed_picker =
+                self.picker_lists_branches().then_some(self.overlays.picker.anchor);
             self.close_picker();
             return;
         }
@@ -78,6 +80,7 @@ impl App {
             self.pointer.expand_tab = None;
         }
         self.end_pane_hold_of(button);
+        self.pointer.closed_picker = None;
         let pressed_tab = self.pointer.pressed_tab.take();
         let (x, y) = self.pointer.mouse;
         // 就地重命名期间的按下先确认重命名；等待应答时语言提示卡片上的按下不起作用：快速修复的

@@ -908,6 +908,14 @@ impl App {
         self.open_branch_picker(GitAnchor::Branch);
     }
 
+    /// 点击展开分支选择器的按钮：这次按下刚关掉从同一处展开的选择器时不再展开。
+    pub(in crate::app) fn click_branch_picker(&mut self, anchor: crate::app::GitAnchor) {
+        if self.pointer.closed_picker.take() == Some(anchor) {
+            return self.request_redraw();
+        }
+        self.open_branch_picker(anchor);
+    }
+
     /// 从 `anchor` 展开分支选择器。
     pub(in crate::app) fn open_branch_picker(&mut self, anchor: crate::app::GitAnchor) {
         self.finish_name_input();

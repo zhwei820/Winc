@@ -89,6 +89,7 @@ impl App {
                 pressed_tab: None,
                 title_click: None,
                 expand_tab: None,
+                closed_picker: None,
                 close_pressed: None,
                 control_pressed: None,
                 cursor_icon: CursorIcon::Default,

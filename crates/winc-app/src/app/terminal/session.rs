@@ -1,6 +1,7 @@
 //! 终端现场：保存工作目录、标签位置、面板状态和最近输出的文件名，恢复时重新启动 shell。
 
 use super::*;
+use std::path::Path;
 use winc_config::{Session, TerminalEditor};
 use winc_editor::DocumentId;
 
@@ -11,6 +12,41 @@ struct SavedShell {
     name: String,
     shell: Option<String>,
     output: String,
+}
+
+/// 重新打开目录时只恢复工作目录在打开的目录或附加目录之内的终端标签；一个都不剩时不恢复终端。
+pub(crate) fn keep_terminal_inside(session: &mut Session, root: &Path) {
+    let Some(terminal) = &mut session.terminal else {
+        return;
+    };
+    let roots: Vec<&Path> = std::iter::once(root)
+        .chain(session.folders.iter().map(PathBuf::as_path))
+        .collect();
+    terminal.retain_tabs(|dir| {
+        dir.is_relative() || inside(&helper::terminal_path(root, dir.to_path_buf()), &roots)
+    });
+    if terminal.tabs.is_empty() {
+        session.terminal = None;
+    }
+}
+
+/// 按字面判断不在时，本机路径再按真实路径比一次（如 macOS 的 `/tmp` 与 `/private/tmp`）。
+fn inside(dir: &Path, roots: &[&Path]) -> bool {
+    if roots.iter().any(|root| dir.starts_with(root)) {
+        return true;
+    }
+    let real = |path: &Path| {
+        (!winc_backend::is_remote(path))
+            .then(|| winc_config::files::canonicalize(path).ok())
+            .flatten()
+    };
+    let Some(dir) = real(dir) else {
+        return false;
+    };
+    roots
+        .iter()
+        .filter_map(|root| real(root))
+        .any(|root| dir.starts_with(root))
 }
 
 impl App {

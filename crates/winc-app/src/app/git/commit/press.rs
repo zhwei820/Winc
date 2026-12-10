@@ -137,7 +137,7 @@ impl App {
             }
             CommitTarget::Location => self.open_places(true),
             CommitTarget::Branch | CommitTarget::CurrentBranch => {
-                self.open_branch_picker(GitAnchor::Branch);
+                self.click_branch_picker(GitAnchor::Branch);
             }
             CommitTarget::Sync => self.git_sync(),
             // 按住 ⌥ 时按钮写的是「提交并推送」（见 `App::commit_pushes`）。

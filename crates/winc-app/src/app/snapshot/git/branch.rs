@@ -461,3 +461,24 @@ fn the_commit_view_lists_branches_below_the_card() {
     assert!((end - branches.y).abs() < 0.5, "{end} {}", branches.y);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 分支按钮是开和关：选择器开着时再点一次按钮收起，再点又展开。
+#[test]
+fn clicking_the_branch_button_again_closes_the_picker() {
+    let Some((mut app, _root)) = picker_repo("git-picker-toggle", false) else {
+        return;
+    };
+    let rect = (app.hits.commit.iter())
+        .find(|(_, t)| matches!(t, CommitTarget::Branch | CommitTarget::CurrentBranch))
+        .map(|(r, _)| *r)
+        .unwrap();
+    let at = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    click(&mut app, at);
+    assert!(app.branch_picker_from(GitAnchor::Branch));
+    paint(&mut app);
+    click(&mut app, at);
+    assert!(!app.overlays.picker.open);
+    paint(&mut app);
+    click(&mut app, at);
+    assert!(app.branch_picker_from(GitAnchor::Branch));
+}

@@ -63,6 +63,7 @@ pub(crate) use find::{FIND_OPTIONS_MIN, FindPart, TermFind};
 pub(crate) use helper::TERMINAL_ENV;
 pub(crate) use link::TermLink;
 pub(crate) use pointer::BlockHit;
+pub(crate) use session::keep_terminal_inside;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use tab::Point;
 pub(crate) use tab::{SETTLE, TabEnd, TabMark, TermSplit, TermTab, ViewRow};

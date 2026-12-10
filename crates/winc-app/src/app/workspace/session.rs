@@ -267,13 +267,16 @@ impl App {
             return;
         };
         // 项目的现场以项目文件为键；兼容旧版本以第一个目录为键、属于同一项目的现场。
-        let session = match &project {
+        let mut session = match &project {
             Some(project) => (self.state.session_for(&project.file).cloned()).or_else(|| {
                 let old = self.state.session_for(&root)?;
                 (old.project.as_ref() == Some(&project.file)).then(|| old.clone())
             }),
             None => self.state.session_for(&root).cloned(),
         };
+        if let Some(session) = &mut session {
+            crate::app::terminal::keep_terminal_inside(session, &root);
+        }
         // 单独打开一组中的打开的目录时不恢复附加的目录，这一组仍记在会话里。
         let alone = self.disk.open_alone.take().is_some_and(|path| path == root);
         self.disk.solo = alone && session.as_ref().is_some_and(|s| !s.folders.is_empty());

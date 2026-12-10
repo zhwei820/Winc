@@ -1205,7 +1205,7 @@ impl App {
                 let (x, y) = self.pointer.mouse;
                 self.click_field(x, y);
             }
-            LogTarget::Branch => self.open_branch_picker(crate::app::GitAnchor::Log),
+            LogTarget::Branch => self.click_branch_picker(crate::app::GitAnchor::Log),
             LogTarget::Author => {
                 let Some(rect) = self
                     .hits

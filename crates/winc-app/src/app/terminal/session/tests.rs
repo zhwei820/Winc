@@ -60,3 +60,31 @@ fn mixed_positions_skip_ephemeral_tabs_and_shell_entries_stay_grouped() {
     );
     assert!(!saved.open);
 }
+
+#[test]
+fn reopening_a_folder_keeps_only_terminals_inside_it() {
+    let session_with = |tabs: &[&str]| Session {
+        folder: PathBuf::from("/p"),
+        folders: vec![PathBuf::from("/extra")],
+        terminal: Some(TerminalSession {
+            tabs: tabs.iter().map(PathBuf::from).collect(),
+            active: 1,
+            ..TerminalSession::default()
+        }),
+        ..Session::default()
+    };
+    // 打开的目录本身、其中的子目录、附加目录和空路径（打开的目录）留下，`/p2` 不算在 `/p` 里。
+    let mut session = session_with(&["/p", "/tmp", "/p/src", "", "/extra/x", "/p2"]);
+    keep_terminal_inside(&mut session, Path::new("/p"));
+    let terminal = session.terminal.unwrap();
+    assert_eq!(
+        terminal.tabs,
+        ["/p", "/p/src", "", "/extra/x"].map(PathBuf::from)
+    );
+    assert_eq!(terminal.active, 0);
+
+    // 一个都不在：不恢复终端。
+    let mut session = session_with(&["/tmp", "/usr"]);
+    keep_terminal_inside(&mut session, Path::new("/p"));
+    assert!(session.terminal.is_none());
+}

@@ -36,6 +36,9 @@ pub(crate) struct Pointer {
     /// 这次按下是拆分时双击标签的第二下：按下时的前台窗格和标签。松开左键时取走，没有变成拖动、
     /// 前台仍是这个窗格且标签仍在其中时切换是否展开前台窗格（见 `App::finish_press`）。
     pub(in crate::app) expand_tab: Option<(winc_editor::panes::PaneId, DocumentId)>,
+    /// 这次按下在面板外关掉的分支选择器是从哪里展开的：按下的正是展开它的按钮时不再展开，
+    /// 点这个按钮就是开和关（见 `App::click_branch_picker`）。
+    pub(in crate::app) closed_picker: Option<crate::app::GitAnchor>,
     /// 鼠标按下时所在的标签关闭按钮（或中键按下的标签）；松开时仍在同一个标签上才关闭。
     pub(in crate::app) close_pressed: Option<DocumentId>,
     /// 鼠标按下时所在的窗口按钮；松开时仍在同一个按钮上才执行。

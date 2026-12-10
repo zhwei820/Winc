@@ -151,7 +151,7 @@ pub fn run() {
     // 最近打开的目录和上次的现场。测量时不读也不写：测量对象只能是命令行给出的样本文件，
     // 且样本目录不能进入用户的最近列表。
     let state_path = (!bench.silent()).then(winc_config::state_path).flatten();
-    let state = state_path
+    let mut state = state_path
         .as_deref()
         .map(State::load_from)
         .unwrap_or_default();
@@ -244,6 +244,15 @@ pub fn run() {
     // 时同样恢复，恢复的是那个目录（见 `launch_home`），文件开在其中；不在其中时恢复上次没有
     // 打开目录的窗口中的标签（见 `standalone_at_launch`）。
     let home = launch_home(&state, &args);
+    // 恢复前去掉现场中工作目录不在该目录里的终端标签：窗口建好后从 `state` 恢复终端。
+    if (args.targets.is_empty() || home.is_some())
+        && !args.one_off()
+        && let Some(folder) = home.clone().or_else(|| state.last.clone())
+        && !app::workspace::project::is_project(&folder)
+        && let Some(session) = state.sessions.iter_mut().find(|s| s.folder == folder)
+    {
+        app::terminal::keep_terminal_inside(session, &folder);
+    }
     let standalone = (home.is_none())
         .then(|| standalone_at_launch(&state, &config, &args, &editor, &opened))
         .flatten();

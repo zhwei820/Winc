@@ -287,3 +287,33 @@ fn window_frames_need_a_usable_size_and_may_have_no_position() {
     assert_eq!(read(r#"{"window":{"width":800,"height":600}}"#), None);
     assert_eq!(read(r#"{"window":"nothing"}"#), None);
 }
+
+#[test]
+fn retained_terminal_tabs_keep_names_groups_and_the_active_tab_together() {
+    let group = |tabs| TerminalGroup {
+        tabs,
+        share: 1.0,
+        editor: None,
+        other_dock: false,
+    };
+    let mut session = TerminalSession {
+        tabs: ["/p/a", "/x/b", "/p/c", "/x/d"].map(PathBuf::from).to_vec(),
+        names: vec!["a".into(), "b".into(), "c".into()],
+        shells: vec![String::new(), "sh".into(), "bash".into(), "zsh".into()],
+        outputs: vec!["oa".into(), "ob".into(), "oc".into(), "od".into()],
+        active: 1,
+        groups: vec![group(1), group(1), group(2)],
+        ..TerminalSession::default()
+    };
+    session.retain_tabs(|dir| dir.starts_with("/p"));
+    assert_eq!(session.tabs, ["/p/a", "/p/c"].map(PathBuf::from));
+    assert_eq!(session.names, ["a", "c"]);
+    assert_eq!(session.shells, ["", "bash"]);
+    assert_eq!(session.outputs, ["oa", "oc"]);
+    // 看着的 b 去掉了，改看它前面的 a；只装着 b 的那一栏没了。
+    assert_eq!(session.active, 0);
+    assert_eq!(
+        session.groups.iter().map(|g| g.tabs).collect::<Vec<_>>(),
+        [1, 1]
+    );
+}

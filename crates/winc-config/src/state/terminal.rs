@@ -1,6 +1,7 @@
 //! 现场里终端的分栏、编辑器标签位置，以及在状态文件中的读写。
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use crate::json::Json;
 
@@ -15,6 +16,42 @@ pub struct TerminalGroup {
     pub editor: Option<TerminalEditor>,
     /// 该栏是否停靠在保存时默认位置的另一侧（默认位置见 `TerminalSession::right`）。
     pub other_dock: bool,
+}
+
+impl super::TerminalSession {
+    /// 只留下 `keep` 为真的标签：名字、shell、输出跟着走，各栏的个数随之减少，空了的栏去掉。
+    /// 正在看的标签被去掉时改看它前面最近留下的一个。
+    pub fn retain_tabs(&mut self, mut keep: impl FnMut(&Path) -> bool) {
+        let kept: Vec<bool> = self.tabs.iter().map(|dir| keep(dir)).collect();
+        if kept.iter().all(|k| *k) {
+            return;
+        }
+        let kept_at = |i: usize| kept.get(i).copied().unwrap_or(true);
+        fn retain<T>(list: &mut Vec<T>, kept_at: impl Fn(usize) -> bool) {
+            let mut i = 0;
+            list.retain(|_| {
+                i += 1;
+                kept_at(i - 1)
+            });
+        }
+        retain(&mut self.tabs, kept_at);
+        retain(&mut self.names, kept_at);
+        retain(&mut self.shells, kept_at);
+        retain(&mut self.outputs, kept_at);
+        let before = (0..self.active).filter(|&i| kept_at(i)).count();
+        self.active = match kept_at(self.active) {
+            true => before,
+            false => before.saturating_sub(1),
+        }
+        .min(self.tabs.len().saturating_sub(1));
+        let mut start = 0;
+        for group in &mut self.groups {
+            let end = start + group.tabs;
+            group.tabs = (start..end).filter(|&i| kept_at(i)).count();
+            start = end;
+        }
+        self.groups.retain(|group| group.tabs > 0);
+    }
 }
 
 /// 一个终端标签在现场的编辑器窗格和混合标签顺序中的位置。

@@ -1030,7 +1030,7 @@ impl App {
                     let base = self.dialog_layout().base;
                     self.open_context_menu(MenuTarget::FormRemote, menu_below(base));
                 } else {
-                    self.open_branch_picker(crate::app::GitAnchor::FormBase);
+                    self.click_branch_picker(crate::app::GitAnchor::FormBase);
                 }
             }
             DialogPart::Change if connecting => self.pick(crate::app::Pick::KeyFile),

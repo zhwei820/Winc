@@ -84,9 +84,8 @@ impl App {
         if item == StatusItem::Notices {
             return self.open_notice_history();
         }
-        // 面板开着时点在面板外先关掉它（`click_picker`），再点击一次才展开：点分支名就是开和关。
         if item == StatusItem::Branch {
-            return self.open_branch_picker(crate::app::GitAnchor::Status);
+            return self.click_branch_picker(crate::app::GitAnchor::Status);
         }
         if item == StatusItem::Settings {
             return self.open_settings();
