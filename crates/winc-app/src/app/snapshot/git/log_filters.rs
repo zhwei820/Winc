@@ -197,3 +197,71 @@ fn log_branch_filter_supports_local_remote_and_all_modes() {
     assert!(all.iter().any(|s| s == "remote commit"), "{all:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 分支面板里原地展开：分支下列出它的提交（上游所在的不影响），提交下列出改动的文件、按目录
+/// 分组，点文件打开它在这个提交里的差异；收起分支后各行恢复原样。
+#[test]
+fn branches_expand_in_place_into_commits_and_their_files() {
+    let Some((mut app, root)) = git_app("git-log-branch-tree", false) else {
+        return;
+    };
+    git_in(&root, &["add", "."]);
+    git_in(&root, &["commit", "-q", "-m", "shared base"]);
+    git_in(&root, &["switch", "-q", "-c", "feature"]);
+    std::fs::create_dir_all(root.join("domain/pricing")).unwrap();
+    std::fs::write(root.join("domain/pricing/biz.go"), "package pricing\n").unwrap();
+    std::fs::write(root.join("top.txt"), "top\n").unwrap();
+    git_in(&root, &["add", "."]);
+    git_in(&root, &["commit", "-q", "-m", "feature work"]);
+    git_in(&root, &["switch", "-q", "main"]);
+    app.git_refresh();
+    show_all_log(&mut app);
+    paint(&mut app);
+
+    let plain = app.log_branch_rows();
+    let row_of = |app: &App, name: &str| {
+        app.log_branch_rows().iter().position(|r| match r {
+            BranchRow::Branch { index, .. } => app.git.branches[*index].name == name,
+            _ => false,
+        })
+    };
+    let feature = row_of(&app, "feature").unwrap();
+    app.press_log(LogTarget::BranchExpand(feature));
+    let rows = app.log_branch_rows();
+    let commits: Vec<String> = (rows.iter())
+        .filter_map(|r| match r {
+            BranchRow::TreeCommit { branch, commit, .. } => {
+                let tree = &app.git.log.branch_tree;
+                Some(tree.commit(branch, *commit).unwrap().subject.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(commits, ["feature work", "shared base"]);
+    assert!(matches!(rows[feature + 1], BranchRow::TreeCommit { .. }));
+
+    // 展开最新的提交：目录在前，根目录下的文件在后。
+    app.press_log(LogTarget::BranchRow(feature + 1));
+    let rows = app.log_branch_rows();
+    assert!(
+        matches!(&rows[feature + 2], BranchRow::TreeDir { label, .. } if label == "domain/pricing")
+    );
+    let files: Vec<usize> = (rows.iter().enumerate())
+        .filter(|(_, r)| matches!(r, BranchRow::TreeFile { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(files, [feature + 3, feature + 4]);
+
+    // 点文件：打开它在这个提交里的差异。
+    app.press_log(LogTarget::BranchRow(feature + 3));
+    let doc = app.editor.active().unwrap();
+    assert!(doc.diff.is_some());
+    assert!(doc.title.as_deref().unwrap().starts_with("biz.go"));
+    app.run_action(Action::GitShowLog);
+
+    // 收起分支：各行回到展开以前。
+    let feature = row_of(&app, "feature").unwrap();
+    app.press_log(LogTarget::BranchExpand(feature));
+    assert_eq!(app.log_branch_rows(), plain);
+    let _ = std::fs::remove_dir_all(&root);
+}

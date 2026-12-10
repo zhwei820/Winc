@@ -94,6 +94,11 @@ impl App {
     /// 每帧都要用，分支很多（几千个远程分支）时分组、排序不便宜：按排它们用到的各项缓存，这几项
     /// 没变时直接用上次排好的。
     pub(crate) fn log_branch_rows(&self) -> Vec<BranchRow> {
+        self.grow_branch_tree(self.log_ref_rows())
+    }
+
+    /// 分支面板里分支、标签和它们的组、目录各行，不含展开的分支下面的提交和文件。
+    fn log_ref_rows(&self) -> Vec<BranchRow> {
         let git = &self.git;
         let text = git.log.branch_filter.text();
         let query = crate::app::input::palette::needle(text);
@@ -223,6 +228,10 @@ impl App {
         let Some(row) = self.log_branch_rows().into_iter().nth(i) else {
             return;
         };
+        if self.press_log_tree_row(i, &row) {
+            self.request_redraw();
+            return;
+        }
         let name = match &row {
             BranchRow::Branch { index, .. } => {
                 self.git.branches.get(*index).map(|b| b.name.clone())
@@ -285,6 +294,12 @@ impl App {
         if !self.git.branch_folders.remove(&key) {
             self.git.branch_folders.insert(key);
         }
+        self.fold_log_branch_rows(parent, before);
+    }
+
+    /// 分支面板第 `parent` 行展开或收起了，各行从 `before` 变成现在的样子：子行从这一行下方逐渐
+    /// 露出（或收回）；动态效果关闭时直接到位。
+    pub(super) fn fold_log_branch_rows(&mut self, parent: usize, before: Vec<BranchRow>) {
         let after = self.log_branch_rows();
         let expanding = after.len() > before.len();
         let count = after.len().abs_diff(before.len());

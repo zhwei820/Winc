@@ -1255,6 +1255,7 @@ impl App {
                             watcher.watch_git_dir(refs.common_dir.as_deref());
                         }
                         self.branch_picker_refreshed(&before);
+                        self.refresh_log_tree();
                         let mut listed = false;
                         if let Some(worktrees) = refs.worktrees
                             && self.git.worktrees != worktrees

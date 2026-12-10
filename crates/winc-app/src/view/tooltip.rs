@@ -368,7 +368,7 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
             };
             (rect, label)
         }
-        // 日志分支面板中截短了的分支、标签和目录名：提示全名。
+        // 日志分支面板中截短了的分支、标签、目录名和展开的提交说明：提示全文。
         Hover::Log(crate::app::git::log::LogTarget::BranchRow(i))
             if app.git.log.long_branches.contains(&i) =>
         {
@@ -385,6 +385,11 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
                 }
                 Some(BranchRow::Tag(index)) => app.git.tags.get(index).cloned(),
                 Some(BranchRow::Folder { path, .. }) => Some(path),
+                Some(BranchRow::TreeCommit { branch, commit, .. }) => {
+                    let tree = &app.git.log.branch_tree;
+                    tree.commit(&branch, commit).map(|c| c.subject.clone())
+                }
+                Some(BranchRow::TreeDir { label, .. }) => Some(label),
                 _ => None,
             };
             match (hit, name) {

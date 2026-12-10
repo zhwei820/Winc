@@ -752,3 +752,29 @@ fn reading_many_versions_matches_reading_each() {
     assert_eq!(small, [VersionContent::TooLarge(6)]);
     let _ = remove_repo(&dir);
 }
+
+/// 从分支的提交往回读：只到给定个数，新的在前，不含别的分支上的提交。
+#[test]
+fn commits_from_a_tip_stop_at_the_limit() {
+    let Some(git) = real_git() else {
+        return;
+    };
+    let dir = crate::test_util::scratch("git-commits-from");
+    let root = winc_config::files::canonicalize(&dir).unwrap();
+    init_repo(&root);
+    let a = root.join("a.rs");
+    for text in ["one\n", "two\n", "three\n"] {
+        std::fs::write(&a, text).unwrap();
+        git.stage(&root, std::slice::from_ref(&a)).unwrap();
+        git.commit(&root, text.trim(), false).unwrap();
+    }
+    let tip = git.last_commit(&root).unwrap().oid;
+    let cancel = Cancel::default();
+
+    let commits = git.commits_from(&root, &tip, 2, &cancel).unwrap();
+    let subjects: Vec<_> = commits.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, ["three", "two"]);
+    assert_eq!(commits[0].oid, tip);
+    assert_eq!(git.commits_from(&root, &tip, 10, &cancel).unwrap().len(), 3);
+    let _ = remove_repo(&dir);
+}

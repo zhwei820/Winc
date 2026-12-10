@@ -194,6 +194,12 @@ impl App {
                     }
                     Err(e) => self.notify(NoticeKind::Error, t!("git-log-patch-failed", error = e)),
                 },
+                Loaded::TreeCommits {
+                    branch,
+                    tip,
+                    result,
+                } => self.tree_commits_arrived(branch, &tip, result),
+                Loaded::TreeFiles { oid, result } => self.tree_files_arrived(oid, result),
                 Loaded::Branches { doc, oid, result } => {
                     self.git.log.branches_fetching.remove(&oid);
                     let view = self.log_document_mut(doc);

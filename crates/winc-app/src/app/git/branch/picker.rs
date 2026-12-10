@@ -161,6 +161,24 @@ pub enum BranchRow {
     },
     /// 新建名字是查询文字的分支。
     Create(String),
+    /// 日志分支面板里展开的分支下的一个提交：分支名和它读到的提交里的下标。
+    TreeCommit {
+        branch: String,
+        commit: usize,
+        depth: usize,
+        open: bool,
+    },
+    /// 展开的提交下改动文件所在的目录（几级合在一起写）。
+    TreeDir { label: String, depth: usize },
+    /// 展开的提交下的一个改动文件：`file` 是该提交改动的文件里的下标。
+    TreeFile {
+        branch: String,
+        commit: usize,
+        file: usize,
+        depth: usize,
+    },
+    /// 展开的一层还没有内容时的说明：正在读取、读取失败或是空的。
+    TreeNote { text: String, depth: usize },
 }
 
 impl BranchRow {
@@ -1249,7 +1267,11 @@ impl App {
                 BranchRow::All
                 | BranchRow::LocalAll
                 | BranchRow::RemoteAll
-                | BranchRow::CurrentHead(_),
+                | BranchRow::CurrentHead(_)
+                | BranchRow::TreeCommit { .. }
+                | BranchRow::TreeDir { .. }
+                | BranchRow::TreeFile { .. }
+                | BranchRow::TreeNote { .. },
             )
             | None => {}
         }

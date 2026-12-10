@@ -5,6 +5,7 @@
 //! 滚动使用文档的通用逻辑；左侧为提交列表（提交图、说明、作者、时间），右侧为选中提交的详情。
 
 mod arrive;
+mod branch_tree;
 mod branches;
 pub(crate) mod columns;
 mod compare;
@@ -30,6 +31,7 @@ pub(in crate::app) use file_diff::{
 pub(crate) use frame::LogFrame;
 pub(crate) use tree::FILES_TITLE;
 
+pub(crate) use branch_tree::BranchTree;
 pub(crate) use branches::{BRANCH_ROW, BranchRow, PanelFold, name_matches};
 pub(crate) use columns::{
     AUTHOR_PAD, AVATAR_W, LogColumn, SUBJECT_MIN, author_fit, log_author_width,
@@ -148,6 +150,8 @@ pub enum LogTarget {
     BranchRow(usize),
     /// 分支面板第几行分支的拉取按钮。
     PullBranch(usize),
+    /// 分支面板第几行分支前面的展开箭头：在面板里原地列出它的提交。
+    BranchExpand(usize),
     /// 列表标题栏的「清除筛选」：只清除提交列表的筛选条件，不影响分支、标签搜索。
     ClearFilters,
     /// 列表与详情之间的分隔线：左右拖动改变详情一栏的宽度，双击恢复默认宽度。
@@ -349,6 +353,17 @@ enum Loaded {
         revision: String,
         result: Result<Compare, String>,
     },
+    /// 分支面板里展开的分支从 `tip` 往回的提交。
+    TreeCommits {
+        branch: String,
+        tip: String,
+        result: Result<Vec<Commit>, String>,
+    },
+    /// 分支面板里展开的提交改动的文件。
+    TreeFiles {
+        oid: String,
+        result: Result<Vec<CommitFile>, String>,
+    },
     /// 一个文件在一次提交中的差异，打开为标签。
     Diff {
         /// 发起读取时的请求序号，与 `LogState::diff_request` 不同时结果已过时。
@@ -497,6 +512,8 @@ pub(crate) struct LogState {
     pub branches_max: f32,
     /// 分支面板里正在展开、收起的组或目录。
     pub(crate) branch_fold: Option<PanelFold>,
+    /// 分支面板里原地展开的分支和提交。
+    pub(crate) branch_tree: BranchTree,
     /// 标题栏各个筛选下拉的宽度过渡：换了筛选条件、文字变长变短时宽度缓动，旧文字淡出、新文字
     /// 淡入，与状态栏右侧各项相同。
     pub(crate) pills: crate::app::StatusMotion<LogPill>,
@@ -655,6 +672,7 @@ impl Default for LogState {
             branches_scroll: 0.0,
             branches_max: 0.0,
             branch_fold: None,
+            branch_tree: BranchTree::default(),
             branches_motion: None,
             details_motion: None,
             branch_rows: Default::default(),
@@ -1231,6 +1249,7 @@ impl App {
                 }
             }
             LogTarget::BranchRow(i) => self.press_log_branch_row(i),
+            LogTarget::BranchExpand(i) => self.toggle_log_tree_branch(i),
             LogTarget::PullBranch(i) => {
                 if let Some(index) = self.log_branch_index(i) {
                     self.pull_listed_branch(index);

@@ -298,6 +298,29 @@ impl Git {
         Ok(names.into_iter().map(|(_, n)| n.to_owned()).collect())
     }
 
+    /// 返回从提交 `tip` 往回最近的 `max` 个提交，新的在前。
+    ///
+    /// # Errors
+    ///
+    /// `git` 运行失败、超时或被取消时返回原因。
+    pub fn commits_from(
+        &self,
+        root: &Path,
+        tip: &str,
+        max: usize,
+        cancel: &Cancel,
+    ) -> Result<Vec<Commit>, String> {
+        let mut command = self.command(root);
+        command
+            .args(["log", "--decorate=full", "--no-color", "--use-mailmap"])
+            .arg(format!("--max-count={max}"))
+            .args([LOG_DATE, LOG_FORMAT])
+            .arg("--end-of-options")
+            .arg(tip);
+        let stdout = self.run(&mut command, SHOW_TIMEOUT, cancel)?;
+        Ok(parse_log(&String::from_utf8_lossy(&stdout)))
+    }
+
     /// 提交 `oid` 是否在不筛选的日志中：能从某个分支、远程分支、标签或 `HEAD` 走到，与
     /// [`Git::log_stream`] 列出的范围相同。
     ///

@@ -737,6 +737,11 @@ fn draw_branch_rows(
                 let shown = ellipsize(frame, &label, app.fonts.ui, line.right() - text);
                 ui_text(frame, app, text, line.row, &shown, line.text, line.clip);
             }
+            // 只出现在日志的分支面板里。
+            BranchRow::TreeCommit { .. }
+            | BranchRow::TreeDir { .. }
+            | BranchRow::TreeFile { .. }
+            | BranchRow::TreeNote { .. } => {}
         }
     }
 }

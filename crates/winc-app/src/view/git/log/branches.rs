@@ -100,7 +100,7 @@ pub(super) fn draw_branches(
         // 动画期间行在移动，不画悬停、不记命中范围。
         let over = |target| fold.is_none() && idle && app.pointer.hover == Hover::Log(target);
         let pull_hovered = over(LogTarget::PullBranch(i));
-        let hovered = pull_hovered || over(target);
+        let hovered = pull_hovered || over(target) || over(LogTarget::BranchExpand(i));
         let named = |name: Option<&String>| name.is_some_and(|n| filter.contains(n));
         let chosen = match row {
             BranchRow::All => filter.is_empty() && view.query.branch_scope == BranchScope::All,
@@ -146,6 +146,9 @@ pub(super) fn draw_branches(
                 }));
             } else {
                 hits.extend(pull.map(|(button, target)| (button.intersect(area), target)));
+            }
+            if let Some(toggle) = out.toggle {
+                hits.push((toggle.intersect(area), LogTarget::BranchExpand(i)));
             }
             hits.push((band.intersect(area), target));
         }
@@ -195,6 +198,17 @@ struct BranchOut {
     spill: Option<Rect>,
     cut: bool,
     pull: Option<Rect>,
+    /// 分支前面展开箭头的点击范围。
+    toggle: Option<Rect>,
+}
+
+impl BranchOut {
+    const NONE: BranchOut = BranchOut {
+        spill: None,
+        cut: false,
+        pull: None,
+        toggle: None,
+    };
 }
 
 /// 画分支面板的一行 `row`。
@@ -230,11 +244,7 @@ fn draw_branch_row(
         ui_text_small(frame, app, text, band, title, p.text_dim, line.clip);
         let colors = (p.hover, p.text_muted);
         draw_count_pill_in(app, frame, band, &count.to_string(), colors, line.clip);
-        BranchOut {
-            spill: None,
-            cut: false,
-            pull: None,
-        }
+        BranchOut::NONE
     };
     match row {
         BranchRow::All | BranchRow::LocalAll | BranchRow::RemoteAll => {
@@ -246,11 +256,7 @@ fn draw_branch_row(
                 _ => t!("git-log-all-branches"),
             };
             ui_text(frame, app, text, band, title, p.text, line.clip);
-            BranchOut {
-                spill: None,
-                cut: false,
-                pull: None,
-            }
+            BranchOut::NONE
         }
         BranchRow::Locals {
             recent,
@@ -309,7 +315,12 @@ fn draw_branch_row(
                 .filter(|b| !b.remote && b.upstream.is_some())
                 .map(|b| track::counts(u32::from(b.ahead), u32::from(b.behind)))
                 .unwrap_or_default();
-            let out = draw_ref_name(app, frame, line, (key, false, text), (icon, depth), &counts);
+            let mut out =
+                draw_ref_name(app, frame, line, (key, false, text), (icon, depth), &counts);
+            let open = branch.is_some_and(|b| app.git.log.branch_tree.is_open(&b.name));
+            chevron(frame, depth, open);
+            let arrow = arrow_x(x, depth);
+            out.toggle = Some(Rect::new(arrow - 7.0, band.y, 14.0, band.h));
             let at = (icon + icons::FOLDER_WIDTH / 2.0, cy);
             match branch {
                 Some(b) if b.current => icons::check(frame, at, 9.0, p.text, line.clip),
@@ -333,11 +344,66 @@ fn draw_branch_row(
             icons::ref_icon(frame, icons::RefMark::Tag, at, p.text_dim, line.clip);
             out
         }
-        BranchRow::Create(_) | BranchRow::CurrentHead(_) => BranchOut {
-            spill: None,
-            cut: false,
-            pull: None,
-        },
+        BranchRow::TreeCommit {
+            branch,
+            commit,
+            depth,
+            open,
+        } => {
+            let depth = depth + 1;
+            let icon = arrow_x(x, depth) + 10.0;
+            let tree = &app.git.log.branch_tree;
+            let Some(found) = tree.commit(branch, *commit) else {
+                return BranchOut::NONE;
+            };
+            let refs = commit_refs(found, branch);
+            let key = RowName::Ref(format!("{branch}\0{}", found.oid));
+            let text = (found.subject.as_str(), refs.as_deref());
+            let out = draw_ref_name(app, frame, line, (key, false, text), (icon, depth), &[]);
+            chevron(frame, depth, *open);
+            let at = (icon + icons::FOLDER_WIDTH / 2.0, cy);
+            let dot = Rect::new(at.0 - 3.5, at.1 - 3.5, 7.0, 7.0);
+            frame.rect_clipped(dot, 3.5, p.text_dim, line.clip);
+            out
+        }
+        BranchRow::TreeDir { label, depth } => {
+            let depth = depth + 1;
+            let icon = arrow_x(x, depth) + 10.0;
+            let key = RowName::Dir(label.clone());
+            let out = draw_ref_name(app, frame, line, (key, true, (label, None)), (icon, depth), &[]);
+            icons::folder(frame, (icon, (cy - 6.0).round()), true, p.folder, line.clip);
+            out
+        }
+        BranchRow::TreeFile {
+            branch,
+            commit,
+            file,
+            depth,
+        } => {
+            let depth = depth + 1;
+            let icon = arrow_x(x, depth) + 10.0;
+            let tree = &app.git.log.branch_tree;
+            let Some(changed) = (tree.commit(branch, *commit))
+                .and_then(|c| tree.file(&c.oid, *file))
+            else {
+                return BranchOut::NONE;
+            };
+            let name = winc_editor::display_name(&changed.path).into_owned();
+            let key = RowName::File(changed.path.clone());
+            let letter = changed.change.letter().to_string();
+            let ink = git_color(p, changed.change);
+            let text = (name.as_str(), Some(letter.as_str()));
+            let out = draw_named(app, frame, line, (key, false, text, ink), (icon, depth), &[]);
+            draw_file_icon(frame, p, (icon + 1.5, cy), &name, line.clip);
+            out
+        }
+        BranchRow::TreeNote { text, depth } => {
+            plain(frame, depth + 1);
+            let at = arrow_x(x, depth + 1) + 10.0;
+            ui_text_small(frame, app, at, band, text, p.text_dim, line.clip);
+            BranchOut::NONE
+        }
+        BranchRow::Create(_) | BranchRow::CurrentHead(_) => BranchOut::NONE,
     }
 }
 
@@ -351,6 +417,19 @@ fn draw_ref_name(
     frame: &mut Frame<'_>,
     line: &BranchLine<'_>,
     (key, folder, text): (RowName, bool, (&str, Option<&str>)),
+    at: (f32, usize),
+    counts: &[Count],
+) -> BranchOut {
+    let ink = app.palette.text;
+    draw_named(app, frame, line, (key, folder, text, ink), at, counts)
+}
+
+/// 同 [`draw_ref_name`]，名字用 `ink` 的颜色（改动的文件按变化着色）。
+fn draw_named(
+    app: &App,
+    frame: &mut Frame<'_>,
+    line: &BranchLine<'_>,
+    (key, folder, text, ink): (RowName, bool, (&str, Option<&str>), Color),
     (icon, depth): (f32, usize),
     counts: &[Count],
 ) -> BranchOut {
@@ -366,7 +445,7 @@ fn draw_ref_name(
         key,
         folder,
         text,
-        color: app.palette.text,
+        color: ink,
         span: (left, (band.right() - ROW_PAD - reserve).max(left)),
         query: app.git.log.branch_filter.text(),
     };
@@ -404,5 +483,22 @@ fn draw_ref_name(
         spill,
         cut: laid.cut,
         pull,
+        toggle: None,
     }
+}
+
+/// 展开的分支 `branch` 下一个提交后面淡色写的引用：别的分支、标签，以及这个分支的上游所在
+/// 的提交上写远程名；分支自己指着的那一个不写。
+fn commit_refs(commit: &Commit, branch: &str) -> Option<String> {
+    let names: Vec<String> = (commit.labels().into_iter())
+        .filter_map(|(r, remote)| {
+            let name = r.name()?;
+            match (name == branch, remote) {
+                (true, Some(remote)) => Some(format!("⟪{remote}⟫")),
+                (true, None) => None,
+                (false, _) => Some(r.label(remote)),
+            }
+        })
+        .collect();
+    (!names.is_empty()).then(|| names.join(", "))
 }
