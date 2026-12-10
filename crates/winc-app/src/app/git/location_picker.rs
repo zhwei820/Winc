@@ -361,6 +361,15 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// 位置 `place` 是否有未提交的更改或未推送的提交。
+    pub(crate) fn place_pending(&self, place: &Place) -> bool {
+        if place.missing {
+            return false;
+        }
+        let state = self.place_state(&place.path);
+        state.changes > 0 || state.ahead > 0
+    }
+
     /// 当前仓库的其他工作树中有未提交的更改的个数。
     pub(crate) fn git_other_changes(&self) -> usize {
         let groups = self.location_groups();

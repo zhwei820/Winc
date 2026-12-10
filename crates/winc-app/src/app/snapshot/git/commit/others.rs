@@ -215,3 +215,24 @@ fn inline_blame_follows_the_repository_of_the_file() {
     assert!(app.status.message.is_none());
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
+
+/// 状态栏位置菜单：有未提交的更改的仓库带圆点，干净的仓库不带。
+#[test]
+fn the_location_menu_marks_repositories_with_pending_changes() {
+    let Some((mut app, a, b)) = two_repositories("git-location-menu-pending", false) else {
+        return;
+    };
+    git_in(&a, &["add", "-A"]);
+    git_in(&a, &["commit", "-q", "-m", "clean"]);
+    app.git_refresh();
+    app.git_read_summaries();
+    app.poll_git();
+    let places = app.location_places();
+    let icon = |app: &App, path: &Path| {
+        let i = places.iter().position(|p| p.path == path).unwrap();
+        app.menu_icon_kind(MenuCommand::StatusPlace(i))
+    };
+    assert_eq!(icon(&app, &a), None);
+    assert_eq!(icon(&app, &b), Some(MenuIcon::Pending));
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}

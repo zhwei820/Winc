@@ -26,6 +26,8 @@ pub(crate) enum MenuIcon {
     Stroke(icons::Icon),
     /// 写作命令的图形：与斜杠命令列表里的一样。
     Writing(icons::WritingGlyph),
+    /// 强调色的小圆点：位置菜单里有未提交的更改或未推送的提交的位置。
+    Pending,
 }
 
 impl MenuIcon {
@@ -37,7 +39,8 @@ impl MenuIcon {
             | MenuIcon::Folders
             | MenuIcon::Server
             | MenuIcon::Stroke(..)
-            | MenuIcon::Writing(..) => MENU_ICON,
+            | MenuIcon::Writing(..)
+            | MenuIcon::Pending => MENU_ICON,
         }
     }
 }
@@ -72,6 +75,11 @@ impl App {
             }
             // 块把手菜单里的各项：复制、剪切、粘贴、删除、插入块与转换的目标。
             MenuCommand::MarkdownBlock(op) => op.icon(),
+            MenuCommand::StatusPlace(i) => {
+                let places = self.location_places();
+                let place = places.get(i)?;
+                self.place_pending(place).then_some(MenuIcon::Pending)
+            }
             _ => None,
         }
     }
@@ -127,6 +135,11 @@ impl App {
             MenuIcon::Writing(glyph) => {
                 icons::writing(frame, (x + w / 2.0, y + h / 2.0), glyph, monochrome, clip);
             }
+            MenuIcon::Pending => {
+                let r = 3.0;
+                let dot = Rect::new(x + w / 2.0 - r, y + h / 2.0 - r, 2.0 * r, 2.0 * r);
+                frame.rect_clipped(dot, r, self.palette.accent, clip);
+            }
             MenuIcon::Tab(i) => {
                 let Some(doc) = self.editor.documents.get(i) else {
                     return;
@@ -163,6 +176,16 @@ impl App {
     pub(in crate::app) fn submenu_icon(&self, items: &[MenuEntry]) -> Option<MenuIcon> {
         if block::is_block_menu(items) {
             return Some(MenuIcon::Writing(crate::icons::WritingGlyph::Callout));
+        }
+        // 位置菜单里一个仓库的各工作树：其中有一个要提交或推送，仓库这一行也带圆点。
+        let places = items.iter().filter_map(|entry| match entry {
+            MenuEntry::Item(command @ MenuCommand::StatusPlace(_), _) => Some(*command),
+            _ => None,
+        });
+        if places.clone().next().is_some() {
+            return places
+                .filter_map(|command| self.menu_icon_kind(command))
+                .next();
         }
         super::present::submenu_lead(items).and_then(|c| self.menu_icon_kind(c))
     }
