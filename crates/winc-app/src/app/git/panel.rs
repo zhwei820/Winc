@@ -16,10 +16,8 @@ use crate::theme::{ISLAND_GAP, ISLAND_MARGIN};
 
 /// 面板标题行的高度（逻辑像素）：与终端面板的标题行相同，容纳 24 像素高的按钮。
 pub(crate) const PANEL_HEADER: f32 = 32.0;
-/// 面板默认的高度（逻辑像素）。
-///
-/// 取自调参：提交列表露出约十二行，详情一栏能显示说明和前几个改动的文件。
-const DEFAULT_HEIGHT: f32 = 340.0;
+/// 面板默认的高度：放面板之前编辑区高度的这个比例。
+const DEFAULT_SHARE: f32 = 0.45;
 /// 面板最矮的高度（逻辑像素）：标题行、日志的标题栏再加约五行提交。
 pub(crate) const MIN_HEIGHT: f32 = 200.0;
 /// 面板打开时编辑区至少保留的高度（逻辑像素），与终端面板相同。
@@ -570,8 +568,9 @@ impl App {
             panel.docked && share > 0.0 && !panel.docs.is_empty()
         };
         let full = self.git.panel.full;
-        let height = self.git.panel.height.unwrap_or(DEFAULT_HEIGHT);
         let l = &mut self.layout;
+        let height =
+            (self.git.panel.height).unwrap_or_else(|| (l.editor.h * DEFAULT_SHARE).round());
         l.git_panel = Rect::default();
         l.git_divider = Rect::default();
         if !shown {
