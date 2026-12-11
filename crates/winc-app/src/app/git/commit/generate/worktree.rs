@@ -97,7 +97,7 @@ impl App {
         };
         let name = winc_editor::display_name(&form.path).into_owned();
         let what = t!("git-op-ai-commit", name = name.as_str());
-        self.git_operate_in(form.path, what.into(), move |git, root| {
+        self.git_operate_in(form.path, what, move |git, root| {
             git.operate(root, &["add", "--all"])?;
             let oid = git.commit_with(root, &message, options)?;
             Ok((oid, Then::Refresh))
