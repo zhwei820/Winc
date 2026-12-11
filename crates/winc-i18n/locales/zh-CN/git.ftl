@@ -38,6 +38,7 @@ git-branch-new-from = 基于此分支新建分支…
 git-branch-merge-into-current = 合并到当前分支
 git-branch-rebase-current-onto = 将当前分支变基到此分支
 git-branch-delete = 删除分支
+git-branch-remove-worktree = 移除所在工作树…
 git-branch-delete-confirm = 要删除分支「{ $name }」吗？
 git-branch-delete-confirm-detail = 仅删除本地分支，远程分支不受影响。
 git-branch-delete-confirm-button = 删除

@@ -657,7 +657,9 @@ impl App {
             }
             None if self.terminal.primary.open && self.terminal.tab_count() == 0 => {
                 if self.config.terminal_auto_new_tab == Some(false) {
-                    eprintln!("winc: terminal.autoNewTab 已关闭，新目录没有可恢复的终端，收起面板不新开");
+                    eprintln!(
+                        "winc: terminal.autoNewTab 已关闭，新目录没有可恢复的终端，收起面板不新开"
+                    );
                     self.set_terminal_open(false);
                     return;
                 }

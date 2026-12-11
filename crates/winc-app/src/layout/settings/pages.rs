@@ -669,9 +669,7 @@ impl Setting {
             S::TerminalAutoNewTab
             | S::TerminalRestoreOutput
             | S::TerminalApplicationPriority
-            | S::TerminalOptionAsMeta => {
-                SettingsPage::Terminal
-            }
+            | S::TerminalOptionAsMeta => SettingsPage::Terminal,
             S::GitPath
             | S::GitOpenWorktree
             | S::GitLogPlacement

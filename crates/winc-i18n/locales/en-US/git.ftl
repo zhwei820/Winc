@@ -38,6 +38,7 @@ git-branch-new-from = New Branch from This Branch…
 git-branch-merge-into-current = Merge into Current Branch
 git-branch-rebase-current-onto = Rebase Current Branch onto This Branch
 git-branch-delete = Delete Branch
+git-branch-remove-worktree = Remove Worktree…
 git-branch-delete-confirm = Delete branch “{ $name }”?
 git-branch-delete-confirm-detail = Only the local branch is deleted. Remote branches aren’t affected.
 git-branch-delete-confirm-button = Delete

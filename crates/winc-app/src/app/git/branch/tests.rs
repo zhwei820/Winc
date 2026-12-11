@@ -51,6 +51,7 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
                 i,
                 &branches,
                 &["feat"],
+                &["feat"],
                 &["gone"],
                 false,
                 true,
@@ -75,13 +76,75 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
     assert_eq!(offered, [1]);
 }
 
+/// 「移除工作树」：只给被能移除的工作树占着、或被目录已不在的工作树占着的本地分支；主工作树或
+/// 锁定的工作树占着（`held` 有、`removable` 没有）的、远程分支、忙的时候都不行。
+#[test]
+fn branches_held_by_a_removable_worktree_offer_removing_it() {
+    use MenuCommand::GitBranch;
+    let branches = [
+        branch("dev", false, true, None),
+        branch("feat", false, false, None),
+        branch("main", false, false, None),
+        branch("gone", false, false, None),
+        branch("origin/feat", true, false, None),
+        branch("idle", false, false, None),
+    ];
+    let state = |i: usize, busy: bool| {
+        let held = ["feat", "main"];
+        let ops = BranchOp::GROUPS;
+        let entries = branch_ops(
+            i,
+            &branches,
+            &held,
+            &["feat"],
+            &["gone"],
+            busy,
+            true,
+            false,
+            &ops,
+        );
+        entries.iter().find_map(|e| match e {
+            MenuEntry::Item(GitBranch(BranchOp::RemoveWorktree, _), on) => Some(*on),
+            _ => None,
+        })
+    };
+    let states: Vec<_> = (0..branches.len()).map(|i| state(i, false)).collect();
+    assert_eq!(states, [None, Some(true), None, Some(true), None, None]);
+    assert_eq!(state(1, true), Some(false));
+    let sidebar = branch_ops(
+        1,
+        &branches,
+        &["feat"],
+        &["feat"],
+        &[],
+        false,
+        true,
+        false,
+        &BranchOp::SIDEBAR,
+    );
+    assert!(sidebar.contains(&MenuEntry::Item(
+        GitBranch(BranchOp::RemoveWorktree, 1),
+        true
+    )));
+}
+
 /// 本地分支有「拉取」「推送」：没有上游（含上游已被删除）、在其他工作树签出时不能拉取，没有
 /// 远程时没有拉取；远程分支没有这两项。
 #[test]
 fn local_branches_can_be_pulled_and_pushed() {
     use MenuCommand::GitBranch;
     let states = |b: Branch, held: &[&str], busy: bool, remotes: bool| {
-        let entries = branch_ops(0, &[b], held, &[], busy, remotes, false, &BranchOp::GROUPS);
+        let entries = branch_ops(
+            0,
+            &[b],
+            held,
+            &[],
+            &[],
+            busy,
+            remotes,
+            false,
+            &BranchOp::GROUPS,
+        );
         let state = |op| {
             entries.iter().find_map(|e| match e {
                 MenuEntry::Item(GitBranch(o, _), on) if *o == op => Some(*on),
@@ -137,7 +200,7 @@ fn split_upstream_picks_the_longest_remote_prefix() {
 fn web_links_are_offered_for_branches_on_the_remote() {
     use MenuCommand::GitBranch;
     let offered = |b: Branch, web: bool| {
-        branch_ops(0, &[b], &[], &[], false, true, web, &BranchOp::GROUPS)
+        branch_ops(0, &[b], &[], &[], &[], false, true, web, &BranchOp::GROUPS)
             .iter()
             .any(|e| {
                 matches!(
@@ -160,7 +223,7 @@ fn web_links_are_offered_for_branches_on_the_remote() {
 #[test]
 fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     let ops = |b: Branch, web: bool| -> Vec<Option<(BranchOp, bool)>> {
-        branch_ops(0, &[b], &[], &[], false, true, web, &BranchOp::SIDEBAR)
+        branch_ops(0, &[b], &[], &[], &[], false, true, web, &BranchOp::SIDEBAR)
             .into_iter()
             .map(|e| match e {
                 MenuEntry::Item(MenuCommand::GitBranch(op, _), on) => Some((op, on)),

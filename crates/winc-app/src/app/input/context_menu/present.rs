@@ -940,6 +940,7 @@ impl App {
                 // 指向这个提交的分支，各自的操作与分支面板中相同；分支列表属于提交视图所在的
                 // 仓库，还没换过去（日志没有仓库）时不列出；提交历史就在该仓库中。
                 let (held, stale) = (self.git.held_branches(), self.git.stale_branches());
+                let removable = self.git.removable_branches();
                 let all = &self.git.branches;
                 let same = !in_log || self.active_log_root() == self.git.root.as_deref();
                 let web = self.web_repo(None).is_some();
@@ -957,6 +958,7 @@ impl App {
                             i,
                             all,
                             &held,
+                            &removable,
                             &stale,
                             running,
                             !self.git.remotes.is_empty(),
@@ -986,6 +988,7 @@ impl App {
                     *index,
                     &self.git.branches,
                     &self.git.held_branches(),
+                    &self.git.removable_branches(),
                     &self.git.stale_branches(),
                     self.git.branch.running.is_some(),
                     !self.git.remotes.is_empty(),

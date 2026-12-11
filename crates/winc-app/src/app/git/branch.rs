@@ -42,6 +42,9 @@ pub enum BranchOp {
     CopyName,
     /// 删除本地或远程跟踪分支（先确认；本地未合并的再确认一次才强制删除）。
     Delete,
+    /// 移除签出着该本地分支的别的工作树（`App::remove_worktree`，先确认）；那个工作树的目录
+    /// 已经不在时改为清理。
+    RemoveWorktree,
     /// 和当前分支比较：打开日志，列出一方自分叉以来的改动（见 `App::git_compare_branch`）。
     Compare,
     /// 拉取：当前分支按设置拉取，其他分支快进到上游。
@@ -68,14 +71,19 @@ impl BranchOp {
         ],
         &[BranchOp::Pull, BranchOp::Fetch, BranchOp::Push],
         &[BranchOp::Merge, BranchOp::Rebase],
-        &[BranchOp::Rename, BranchOp::CopyName, BranchOp::Delete],
+        &[
+            BranchOp::Rename,
+            BranchOp::CopyName,
+            BranchOp::Delete,
+            BranchOp::RemoveWorktree,
+        ],
     ];
 
     /// 提交视图分支一组的右键菜单只列这几项：切换、拉取和获取、删除、网页、复制名字。
     pub(crate) const SIDEBAR: [&[BranchOp]; 5] = [
         &[BranchOp::Checkout],
         &[BranchOp::Pull, BranchOp::Fetch],
-        &[BranchOp::Delete],
+        &[BranchOp::Delete, BranchOp::RemoveWorktree],
         &[BranchOp::OpenInBrowser],
         &[BranchOp::CopyName],
     ];
@@ -91,6 +99,7 @@ impl BranchOp {
             BranchOp::Rename => t!("git-branch-rename"),
             BranchOp::CopyName => t!("git-branch-copy-name"),
             BranchOp::Delete => t!("git-branch-delete"),
+            BranchOp::RemoveWorktree => t!("git-branch-remove-worktree"),
             BranchOp::Compare => t!("git-branch-compare-with-current"),
             BranchOp::Pull => t!("menu-git-pull"),
             BranchOp::Fetch => t!("menu-git-fetch"),
@@ -366,13 +375,15 @@ pub(crate) fn stash_menu(stashes: &[Stash], busy: bool) -> Vec<MenuEntry> {
 /// `branches` 是本地分支在前、远程分支在后的列表，当前分支只能从它新建分支、拉取、推送、
 /// 重命名和复制名字；`held` 是被别的工作树签出的本地分支，它们的「签出」是切到那个工作树，
 /// 不能删除、拉取；`stale` 是被目录已经不在的工作树占着的分支，git 仍然不允许签出、删除，要先
-/// 清理。仓库没有远程（`has_remotes` 为假）时没有「拉取」；远程仓库没有网页（`web` 为假）时
+/// 清理。`removable` 是 `held` 里能移除其工作树的（不是主工作树、没有锁定），它们和 `stale`
+/// 有「移除工作树」（`stale` 的是清理）。仓库没有远程（`has_remotes` 为假）时没有「拉取」；远程仓库没有网页（`web` 为假）时
 /// 没有「在浏览器中打开」和「复制网页链接」。远程跟踪分支可以删除（推送删除），但不能重命名。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn branch_ops(
     index: usize,
     branches: &[Branch],
     held: &[&str],
+    removable: &[&str],
     stale: &[&str],
     busy: bool,
     has_remotes: bool,
@@ -414,6 +425,10 @@ pub(crate) fn branch_ops(
                 }
                 // 远程分支不能重命名；删除可以（推送到远程删除）。
                 BranchOp::Rename => !branch.remote,
+                BranchOp::RemoveWorktree => {
+                    let local = branch.name.as_str();
+                    !branch.remote && (removable.contains(&local) || stale.contains(&local))
+                }
                 _ => true,
             })
             .map(|op| {
@@ -671,6 +686,13 @@ impl App {
             BranchOp::CopyName => {
                 self.flash(t!("git-branch-copied", name = name.as_str()));
                 self.set_clipboard(name, false);
+            }
+            BranchOp::RemoveWorktree => {
+                if let Some(i) = self.git.worktree_holding(&name) {
+                    self.remove_worktree(i);
+                } else if self.git.stale_holding(&name).is_some() {
+                    self.prune_worktrees();
+                }
             }
             BranchOp::Delete if branch.remote => self.confirm_delete_remote_branch(name),
             BranchOp::Delete => self.confirm_delete_branch(name),

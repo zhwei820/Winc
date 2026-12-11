@@ -116,6 +116,14 @@ impl GitState {
         holders.filter_map(|i| self.worktrees[i].branch()).collect()
     }
 
+    /// 被别的工作树签出、能移除那个工作树（不是主工作树、没有锁定）的本地分支名。
+    pub fn removable_branches(&self) -> Vec<&str> {
+        let holders = self
+            .holders(false)
+            .filter(|&i| i > 0 && !self.worktrees[i].locked);
+        holders.filter_map(|i| self.worktrees[i].branch()).collect()
+    }
+
     /// 被目录已经不在的工作树占着的本地分支名（不能签出、删除）。
     pub fn stale_branches(&self) -> Vec<&str> {
         let holders = self.holders(true);

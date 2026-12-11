@@ -142,11 +142,20 @@ fn worktrees_are_created_removed_and_pruned() {
     let short = &oid[..7];
     assert!(trees.join(short).join(".git").is_file());
     assert_eq!(app.git.worktrees.len(), 5);
-    for dir in [trees.join(short), spare] {
-        let i = at(&app, &dir);
-        app.remove_worktree(i);
-        assert!(!dir.exists());
-    }
+    let detached = trees.join(short);
+    let i = at(&app, &detached);
+    app.remove_worktree(i);
+    assert!(!detached.exists());
+    // 分支菜单：被别的工作树签出着的分支可以移除那个工作树，已合并的分支一起删掉。
+    let index = |app: &App, name: &str| app.git.branches.iter().position(|b| b.name == name);
+    let held = index(&app, "spare").unwrap();
+    let command = MenuCommand::GitBranch(BranchOp::RemoveWorktree, held);
+    app.open_context_menu(MenuTarget::BranchOps(held), (0.0, 0.0));
+    assert!(menu_commands(&app).contains(&(command, true)));
+    app.overlays.context_menu = None;
+    choose_in_branch_menu(&mut app, command);
+    assert!(!spare.exists());
+    assert!(index(&app, "spare").is_none());
     assert_eq!(app.git.worktrees.len(), 3);
 
     // 移除：有改动也能移除（确认框写明），目录被删除，已合并的分支一起删掉。
