@@ -60,3 +60,4 @@ sweep: ## 删除过时的构建单元，保留近期构建用到的（KEEP_DAYS=
 
 clean: ## 删除整个 target 目录（构建缓存和产物，含打好的 winc.app）
 	cargo clean
+
