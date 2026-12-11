@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help dev run release install import-vscode test test-all lint doc bench tidy clean
+.PHONY: help dev run release install import-vscode test test-all lint doc bench tidy sweep clean
 
 # `--new-instance`：不把打开请求交给已经在运行的 winc，调试版自己开窗口。
 ARGS ?= .
@@ -53,6 +53,10 @@ bench: ## 启动、内存、滚动的性能基准
 
 tidy: ## 清掉调试构建里过时的目标文件
 	cargo xtask tidy
+
+# 保留每个 profile 最近一次构建前 KEEP_DAYS 天内读写过的单元；DRY_RUN=1 只报告。
+sweep: ## 删除过时的构建单元，保留近期构建用到的（KEEP_DAYS=1，DRY_RUN=1 只报告）
+	python3 scripts/sweep_target.py --keep-days $(or $(KEEP_DAYS),1) $(if $(filter 1,$(DRY_RUN)),--dry-run) $(or $(TARGET_DIRS),target)
 
 clean: ## 删除整个 target 目录（构建缓存和产物，含打好的 winc.app）
 	cargo clean
