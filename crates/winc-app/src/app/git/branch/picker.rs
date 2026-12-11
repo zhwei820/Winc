@@ -340,8 +340,9 @@ fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -> Vec<Branc
         });
         if open {
             // 和本地分支同一层：这一行只是分组标题，名字的列上下对齐。
-            let remote = strip_single_remote(remote);
-            tree(true).push(remote, "", 0, &mut rows);
+            // 目录路径仍带远程名（`origin/feature`），只有显示的名字去掉它。
+            let (remote, prefix) = strip_single_remote(remote);
+            tree(true).push(remote, &prefix, 0, &mut rows);
         }
     }
     // 标签一组平时收起：标签可以很多，展开或搜索时才列出。
@@ -369,8 +370,9 @@ fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -> Vec<Branc
     rows
 }
 
-/// 只有一个远程时去掉分支名里的远程名：少一层没有信息量的目录。
-fn strip_single_remote(items: Vec<(usize, &str)>) -> Vec<(usize, &str)> {
+/// 只有一个远程时去掉分支名里的远程名：少一层没有信息量的目录。连同去掉的前缀（`origin/`）
+/// 一起返回，没去掉时为空。
+fn strip_single_remote(items: Vec<(usize, &str)>) -> (Vec<(usize, &str)>, String) {
     let first = items
         .first()
         .and_then(|(_, n)| n.split_once('/'))
@@ -378,13 +380,14 @@ fn strip_single_remote(items: Vec<(usize, &str)>) -> Vec<(usize, &str)> {
     let single = first.is_some_and(|remote| {
         (items.iter()).all(|(_, n)| n.split_once('/').is_some_and(|(r, _)| r == remote))
     });
-    if !single {
-        return items;
-    }
-    items
-        .into_iter()
+    let Some(remote) = first.filter(|_| single) else {
+        return (items, String::new());
+    };
+    let prefix = format!("{remote}/");
+    let items = (items.into_iter())
         .map(|(i, name)| (i, name.split_once('/').map_or(name, |(_, n)| n)))
-        .collect()
+        .collect();
+    (items, prefix)
 }
 
 /// 「最近使用」里的本地分支：默认分支（`main`，没有时 `master`）排最前，之后是最近切换到过的；

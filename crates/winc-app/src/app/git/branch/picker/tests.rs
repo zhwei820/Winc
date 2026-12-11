@@ -136,6 +136,23 @@ fn local_branches_are_listed_by_their_last_commit() {
     );
 }
 
+/// 只有一个远程时目录的名字去掉远程名，路径仍带着它：右键删除目录下的分支要靠路径找远程。
+#[test]
+fn a_single_remote_folder_keeps_the_remote_in_its_path() {
+    let toggled = HashSet::from([(true, String::new())]);
+    let rows = rows(&sample(), &[], "", &toggled);
+    let folder = rows.iter().find_map(|row| match row {
+        BranchRow::Folder {
+            remote: true,
+            path,
+            label,
+            ..
+        } => Some((path.as_str(), label.as_str())),
+        _ => None,
+    });
+    assert_eq!(folder, Some(("origin/feature", "feature")));
+}
+
 #[test]
 fn several_remotes_keep_their_names() {
     let mut branches = sample();
