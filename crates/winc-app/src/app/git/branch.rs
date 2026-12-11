@@ -266,6 +266,8 @@ pub(crate) struct BranchState {
     /// 登录对话框中填写的密码、提问的来源及其远程地址，用于答复同一来源随后的密码请求，
     /// 该来源结束时清除。
     pub(in crate::app) password: Option<(super::question::Asker, String, String)>,
+    /// 正在批量删除分支的目录：所属操作的编号、是否远程分支一组、目录；只在该操作还在做时算数。
+    pub(in crate::app) deleting: Option<(u64, bool, String)>,
 }
 
 impl Default for BranchState {
@@ -281,6 +283,7 @@ impl Default for BranchState {
             declined: false,
             cancel: None,
             password: None,
+            deleting: None,
         }
     }
 }

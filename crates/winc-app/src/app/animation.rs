@@ -629,6 +629,8 @@ impl App {
                 || self.commit_refreshing()
                 || self.git.commit.generating.running())
                 && self.commit_shown())
+            || (self.deleting_branch_folder().is_some()
+                && (self.commit_shown() || self.log_active()))
     }
 }
 

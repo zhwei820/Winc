@@ -336,13 +336,18 @@ fn draw_branch_row(
             let text = (label.as_str(), None);
             let out = draw_ref_name(app, frame, line, (key, true, text), (icon, depth), &[]);
             chevron(frame, depth, *open);
-            icons::folder(
-                frame,
-                (icon, (cy - 6.0).round()),
-                *open,
-                p.folder,
-                line.clip,
-            );
+            if app.deleting_branch_folder() == Some((*remote, path.as_str())) {
+                let at = (icon + icons::FOLDER_WIDTH / 2.0, cy);
+                icons::spinner(frame, at, 5.0, icons::spin_turn(), p.text_dim, line.clip);
+            } else {
+                icons::folder(
+                    frame,
+                    (icon, (cy - 6.0).round()),
+                    *open,
+                    p.folder,
+                    line.clip,
+                );
+            }
             out
         }
         // 当前分支打勾，其余分支前面是淡色的分支记号（远程分支用远程的记号）。

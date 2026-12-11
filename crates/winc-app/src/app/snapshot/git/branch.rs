@@ -422,6 +422,7 @@ fn deleting_a_branch_folder_deletes_its_branches() {
     app.open_context_menu(target, (0.0, 0.0));
     app.run_menu_command(MenuCommand::GitDeleteBranchFolder);
     press_alert(&mut app, 0);
+    assert_eq!(app.deleting_branch_folder(), None);
     let names: Vec<_> = app.git.branches.iter().map(|b| b.name.as_str()).collect();
     assert!(names.contains(&"feature/wip"), "{names:?}");
     assert!(!names.contains(&"feature/login"), "{names:?}");
@@ -433,6 +434,32 @@ fn deleting_a_branch_folder_deletes_its_branches() {
         !names.iter().any(|n| n.starts_with("feature/")) && names.contains(&"fix/one"),
         "{names:?}"
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 批量删除分支时，目录行的图标换成加载图标：只在这次删除还在做时算数，忙着别的操作时不记。
+#[test]
+fn a_branch_folder_shows_loading_while_its_branches_are_deleted() {
+    let Some((mut app, root)) = picker_repo("git-delete-branch-folder-loading", false) else {
+        return;
+    };
+    app.git.branch.running = Some("拉取".into());
+    app.run_delete_branch_folder("feature".into(), vec!["feature/login".into()], false);
+    assert_eq!(app.deleting_branch_folder(), None);
+
+    app.git.branch.running = None;
+    app.run_delete_branch_folder("feature".into(), vec!["feature/login".into()], false);
+    let (id, ..) = app.git.branch.deleting.clone().unwrap();
+    assert_eq!(id, app.git.branch.started);
+    // 做完以后不再算数。
+    app.poll_branch_ops();
+    assert_eq!(app.deleting_branch_folder(), None);
+
+    // 还在做时算数，画出来不出错。
+    app.git.branch.running = Some("删除".into());
+    assert_eq!(app.deleting_branch_folder(), Some((false, "feature")));
+    paint(&mut app);
+    app.git.branch.running = None;
     let _ = std::fs::remove_dir_all(&root);
 }
 

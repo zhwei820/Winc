@@ -102,6 +102,8 @@ impl App {
         names: Vec<String>,
         force: bool,
     ) {
+        let before = self.git.branch.started;
+        let label = folder.clone();
         self.git_operate_then(
             t!("git-op-delete-branch-folder", folder = folder.as_str()),
             move |git, root| {
@@ -132,6 +134,7 @@ impl App {
                 })
             },
         );
+        self.mark_deleting_folder(before, false, label);
     }
 
     /// 删除远程分支目录 `folder` 下的远程跟踪分支 `names` 前先确认。
@@ -158,6 +161,8 @@ impl App {
         folder: String,
         names: Vec<String>,
     ) {
+        let before = self.git.branch.started;
+        let label = folder.clone();
         self.git_operate_then(
             t!("git-op-delete-branch-folder", folder = folder.as_str()),
             move |git, root| {
@@ -184,5 +189,21 @@ impl App {
                 Ok((String::new(), Then::Warn(warning.to_owned())))
             },
         );
+        self.mark_deleting_folder(before, true, label);
+    }
+
+    /// 操作真的起了（编号不再是 `before`；忙或不在仓库里时不起）才记下正在删除的目录。
+    fn mark_deleting_folder(&mut self, before: u64, remote: bool, folder: String) {
+        let started = self.git.branch.started;
+        if started != before {
+            self.git.branch.deleting = Some((started, remote, folder));
+        }
+    }
+
+    /// 正在后台批量删除分支的目录（是否远程分支一组、目录），分支列表里它的图标换成加载图标。
+    pub(crate) fn deleting_branch_folder(&self) -> Option<(bool, &str)> {
+        let branch = &self.git.branch;
+        let (id, remote, folder) = branch.deleting.as_ref()?;
+        (branch.running.is_some() && branch.started == *id).then_some((*remote, folder.as_str()))
     }
 }
