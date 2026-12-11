@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help dev run release install import-vscode test test-all lint doc bench tidy
+.PHONY: help dev run release install import-vscode test test-all lint doc bench tidy clean
 
 # `--new-instance`：不把打开请求交给已经在运行的 winc，调试版自己开窗口。
 ARGS ?= .
@@ -53,3 +53,6 @@ bench: ## 启动、内存、滚动的性能基准
 
 tidy: ## 清掉调试构建里过时的目标文件
 	cargo xtask tidy
+
+clean: ## 删除整个 target 目录（构建缓存和产物，含打好的 winc.app）
+	cargo clean
