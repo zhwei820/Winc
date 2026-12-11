@@ -68,6 +68,8 @@ pub(crate) struct Generating {
     next: u64,
     /// 正在进行的生成：编号和用于取消的句柄。
     running: Option<(u64, Cancel)>,
+    /// 正在为其他工作树进行的生成（见 [`worktree`]）：编号、工作树的目录和用于取消的句柄。
+    worktree: Option<(u64, PathBuf, Cancel)>,
 }
 
 impl Generating {
@@ -76,15 +78,60 @@ impl Generating {
         self.running.is_some()
     }
 
+    /// 正在为哪个工作树生成提交信息。
+    pub(crate) fn worktree(&self) -> Option<&Path> {
+        self.worktree.as_ref().map(|(_, path, _)| path.as_path())
+    }
+
     /// 切换仓库时调用：取消正在进行的生成，保留编号。
     pub(super) fn carried(self) -> Generating {
         if let Some((_, cancel)) = &self.running {
             cancel.cancel();
         }
+        if let Some((_, _, cancel)) = &self.worktree {
+            cancel.cancel();
+        }
         Generating {
             next: self.next,
             running: None,
+            worktree: None,
         }
+    }
+
+    /// 取下一次生成的编号。
+    fn take_id(&mut self) -> u64 {
+        let id = self.next;
+        self.next += 1;
+        id
+    }
+}
+
+/// 一次生成所用的设置：模型、自定义模板和回答的语言。
+struct Setup {
+    endpoint: Endpoint,
+    template: Option<String>,
+    language: &'static str,
+}
+
+impl Setup {
+    /// 在后台调用模型：`changes` 是将要提交的改动，返回取出的提交信息，或失败的原因和是否提示
+    /// 证书设置。
+    fn complete(
+        &self,
+        branch: Option<&str>,
+        subjects: &[String],
+        changes: &str,
+        cancel: &Cancel,
+    ) -> Result<String, (String, bool)> {
+        let (system, input) =
+            request(self.template.as_deref(), self.language, branch, subjects, changes);
+        // 以本应用的名称和版本表明客户端；`ai.headers` 中的同名请求头优先。
+        let mut curl = crate::web::curl();
+        curl.args(["--user-agent", &format!("Winc/{}", winc_version::VERSION)]);
+        let reply = ai::complete(&self.endpoint, &system, &input, curl, cancel);
+        reply
+            .map(|r| message_from(&r))
+            .map_err(|error| describe(error, self.endpoint.verify_certificate))
     }
 }
 
@@ -162,14 +209,7 @@ impl App {
             self.request_redraw();
             return;
         }
-        if !self.commit_generation_on() {
-            let action = NoticeAction::ShowSetting(Setting::GitGenerateCommitMessage);
-            self.notify_with(NoticeKind::Warning, t!("git-generate-off"), action);
-            return;
-        }
-        let Some(endpoint) = Endpoint::from_config(&self.config) else {
-            let action = NoticeAction::ShowSetting(Setting::AiModel);
-            self.notify_with(NoticeKind::Warning, t!("git-generate-unset"), action);
+        let Some(setup) = self.generation_setup() else {
             return;
         };
         let Some(scopes) = self.commit_scopes() else {
@@ -180,21 +220,8 @@ impl App {
             Some(Head::Branch(name)) => Some(name.clone()),
             _ => None,
         };
-        let template = match self.read_commit_prompt() {
-            Ok(template) => template,
-            Err(e) => {
-                let message = t!("git-generate-prompt-failed", error = e.to_string());
-                self.notify(NoticeKind::Error, message);
-                return;
-            }
-        };
-        let language = match winc_i18n::locale() {
-            winc_i18n::Locale::ZhCn => "Simplified Chinese",
-            winc_i18n::Locale::EnUs => "English",
-        };
         let generating = &mut self.git.commit.generating;
-        let id = generating.next;
-        generating.next += 1;
+        let id = generating.take_id();
         let cancel = Cancel::default();
         generating.running = Some((id, cancel.clone()));
         let sender = self.git.commit.results.0.clone();
@@ -205,18 +232,54 @@ impl App {
                 let subjects = git
                     .recent_subjects(root, RECENT_SUBJECTS, &cancel)
                     .map_err(failed)?;
-                let branch = branch.as_deref();
-                let (system, input) =
-                    request(template.as_deref(), language, branch, &subjects, &changes);
-                // 以本应用的名称和版本表明客户端；`ai.headers` 中的同名请求头优先。
-                let mut curl = crate::web::curl();
-                curl.args(["--user-agent", &format!("Winc/{}", winc_version::VERSION)]);
-                let reply = ai::complete(&endpoint, &system, &input, curl, &cancel);
-                reply.map_err(|error| describe(error, endpoint.verify_certificate))
+                setup.complete(branch.as_deref(), &subjects, &changes, &cancel)
             });
-            let _ = sender.send(Outcome::Generated(id, result.map(|r| message_from(&r))));
+            let _ = sender.send(Outcome::Generated(id, result));
         });
         self.request_redraw();
+    }
+
+    /// 检查能否生成并读取所用的设置：未开启、未设置模型时提示原因并附带「打开设置」，读不了
+    /// 自定义提示词时提示错误，都返回 `None`。
+    fn generation_setup(&mut self) -> Option<Setup> {
+        if !self.commit_generation_on() {
+            let action = NoticeAction::ShowSetting(Setting::GitGenerateCommitMessage);
+            self.notify_with(NoticeKind::Warning, t!("git-generate-off"), action);
+            return None;
+        }
+        let Some(endpoint) = Endpoint::from_config(&self.config) else {
+            let action = NoticeAction::ShowSetting(Setting::AiModel);
+            self.notify_with(NoticeKind::Warning, t!("git-generate-unset"), action);
+            return None;
+        };
+        let template = match self.read_commit_prompt() {
+            Ok(template) => template,
+            Err(e) => {
+                let message = t!("git-generate-prompt-failed", error = e.to_string());
+                self.notify(NoticeKind::Error, message);
+                return None;
+            }
+        };
+        let language = match winc_i18n::locale() {
+            winc_i18n::Locale::ZhCn => "Simplified Chinese",
+            winc_i18n::Locale::EnUs => "English",
+        };
+        Some(Setup {
+            endpoint,
+            template,
+            language,
+        })
+    }
+
+    /// 生成失败时提示原因；失败于验证服务器证书时附带证书设置的入口。
+    fn generation_failed(&mut self, error: String, certificate: bool) {
+        let message = t!("git-generate-failed", error = error);
+        if certificate {
+            let action = NoticeAction::ShowSetting(Setting::AiVerifyCertificate);
+            self.notify_with(NoticeKind::Error, message, action);
+        } else {
+            self.notify(NoticeKind::Error, message);
+        }
     }
 
     /// 处理第 `id` 次生成的结果：成功时替换提交信息（可以撤销），失败时提示原因。已取消或已切换
@@ -234,15 +297,7 @@ impl App {
                 self.git.commit.message.set_caret(message.len(), false);
                 self.reset_blink();
             }
-            Err((error, certificate)) => {
-                let message = t!("git-generate-failed", error = error);
-                if certificate {
-                    let action = NoticeAction::ShowSetting(Setting::AiVerifyCertificate);
-                    self.notify_with(NoticeKind::Error, message, action);
-                } else {
-                    self.notify(NoticeKind::Error, message);
-                }
-            }
+            Err((error, certificate)) => self.generation_failed(error, certificate),
         }
         self.request_redraw();
     }
@@ -473,6 +528,9 @@ fn describe(error: AiError, verify: bool) -> (String, bool) {
     };
     (message, certificate)
 }
+
+mod worktree;
+pub(crate) use worktree::WorktreeCommit;
 
 #[cfg(test)]
 mod tests;

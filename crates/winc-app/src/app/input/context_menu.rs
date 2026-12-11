@@ -286,6 +286,10 @@ pub enum MenuCommand {
     LocationNewWindow,
     /// 位置选择器的操作菜单：在系统的文件管理器里显示。
     LocationReveal,
+    /// 位置选择器的操作菜单：为这个工作树生成提交信息，确认后提交它的全部改动。
+    LocationAiCommit,
+    /// 位置选择器的操作菜单：停止为这个工作树生成提交信息。
+    LocationAiCommitStop,
     /// 位置选择器的操作菜单：把这个工作树的分支合并到当前分支。
     LocationMerge,
     /// 位置选择器的操作菜单：移除这个工作树。

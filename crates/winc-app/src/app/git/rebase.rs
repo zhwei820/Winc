@@ -424,8 +424,11 @@ impl App {
         let message = self.dialog_layout().branch;
         let (x, y) = self.mouse();
         if let Some(dialog) = &mut self.overlays.form_dialog
-            && let FormKind::Rebase(form) = &dialog.kind
-            && (form.message_only() || form.rewording())
+            && match &dialog.kind {
+                FormKind::Rebase(form) => form.message_only() || form.rewording(),
+                FormKind::WorktreeCommit(_) => true,
+                _ => false,
+            }
             && message.contains(x, y)
         {
             // 上限在绘制时按文字的行数收紧。

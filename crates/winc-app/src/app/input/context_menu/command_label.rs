@@ -129,6 +129,8 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::NewWorktree => t!("menu-new-worktree"),
         MenuCommand::LocationThisWindow => t!("git-location-this-window"),
         MenuCommand::LocationNewWindow => t!("git-location-new-window"),
+        MenuCommand::LocationAiCommit => t!("git-location-ai-commit"),
+        MenuCommand::LocationAiCommitStop => t!("git-location-ai-commit-stop"),
         MenuCommand::LocationMerge => t!("git-branch-merge-into-current"),
         MenuCommand::LocationRemove => t!("git-location-remove"),
         // 文字来自当时的分支和位置（`App::menu_label`）。

@@ -996,10 +996,12 @@ impl App {
                     | crate::layout::DialogPart::Third
             )
         });
-        // 交互式变基的信息框是多行的：回车换行，⌘回车开始变基。
+        // 交互式变基、AI 提交的信息框是多行的：回车换行，⌘回车确认。
         let multiline = on_name
-            && (self.overlays.form_dialog.as_ref())
-                .is_some_and(|d| matches!(d.kind, crate::app::git::form::FormKind::Rebase(_)));
+            && (self.overlays.form_dialog.as_ref()).is_some_and(|d| {
+                use crate::app::git::form::FormKind;
+                matches!(d.kind, FormKind::Rebase(_) | FormKind::WorktreeCommit(_))
+            });
         if !cmd
             && !matches!(key, Key::Named(NamedKey::Escape | NamedKey::Tab))
             && self.rebase_list_key(key, base)

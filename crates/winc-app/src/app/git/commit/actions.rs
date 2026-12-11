@@ -1064,6 +1064,7 @@ impl App {
                 Outcome::OtherStaged(result) => self.other_staging_finished(result),
                 Outcome::TodoChecked(count, root) => self.todo_checked(count, &root),
                 Outcome::Generated(id, result) => self.generated(id, result),
+                Outcome::WorktreeGenerated(id, result) => self.worktree_generated(id, result),
                 Outcome::Reformatted(count, failed, tasks, root) => {
                     self.reformatted(count, failed, &tasks, &root);
                 }

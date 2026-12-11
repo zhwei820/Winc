@@ -151,7 +151,13 @@ pub(super) fn draw_worktrees(
         } else {
             p.text_muted
         };
-        icons::worktree_small(frame, (row.x + WORKTREE_ICON, cy), ink, room);
+        // 正在为这个工作树生成提交信息时，图标换成加载图标。
+        if app.git.commit.generating.worktree() == Some(place.path.as_path()) {
+            let at = (row.x + WORKTREE_ICON, cy);
+            icons::spinner(frame, at, 5.0, icons::spin_turn(), p.text_dim, room);
+        } else {
+            icons::worktree_small(frame, (row.x + WORKTREE_ICON, cy), ink, room);
+        }
         // 名字放不下时截短；分支使用剩余的宽度，不足 [`BRANCH_MIN`] 时不显示。
         let ink = if place.missing { p.text_dim } else { p.text };
         let left = row.x + WORKTREE_NAME;

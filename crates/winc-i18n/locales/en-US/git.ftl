@@ -640,6 +640,8 @@ git-location-only-one = This folder has only one repository and worktree
 git-location-this-window = Open in This Window
 git-location-new-window = Open in New Window
 git-location-remove = Remove Worktree…
+git-location-ai-commit = AI Commit…
+git-location-ai-commit-stop = Stop Generating Commit Message
 git-location-prune = Prune Stale Worktrees
 git-location-forget = Remove from List
 git-tip-other-worktrees = { $count ->
@@ -996,6 +998,17 @@ git-squash-pushed-warning = Some of these commits are already pushed; you’ll n
 git-squash-not-consecutive = Only consecutive commits on the current branch can be squashed
 git-op-squash = squashing commits
 git-op-reword = editing the commit message
+git-ai-commit-title = AI Commit
+git-ai-commit-worktree = Worktree
+git-ai-commit-files = { $count ->
+    [one] 1 file
+   *[other] { $count } files
+}
+git-ai-commit-button = Commit
+git-ai-commit-nothing = This worktree has no changes to commit
+git-ai-commit-conflicted = This worktree has conflicts or a merge or rebase in progress; resolve it there first
+git-ai-commit-dialog-busy = Generated a commit message for “{ $name }”, but another dialog is open: { $message }
+git-op-ai-commit = committing in “{ $name }”
 git-op-drop-commit = dropping commit { $commit }
 git-drop-commit-confirm = Drop “{ $subject }”?
 git-drop-commit-confirm-detail = Its changes will be removed from the current branch.

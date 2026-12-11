@@ -61,6 +61,8 @@ pub(crate) enum FormKind {
     ForwardPort(winc_backend::Target),
     /// 推送或拉取：远程、分支、会送出或带来的提交；推送可一并推送标签，拉取可选变基。
     Transfer(Box<TransferForm>),
+    /// 位置菜单的「AI 提交…」：确认、修改生成的信息后提交另一个工作树的全部改动。
+    WorktreeCommit(Box<super::commit::WorktreeCommit>),
 }
 
 /// 推送或拉取对话框的方向。
@@ -123,7 +125,8 @@ impl FormKind {
             | FormKind::Branch { .. }
             | FormKind::Clone(_)
             | FormKind::Transfer(_)
-            | FormKind::Rebase(_) => None,
+            | FormKind::Rebase(_)
+            | FormKind::WorktreeCommit(_) => None,
         }
     }
 }
@@ -430,6 +433,7 @@ impl App {
                 DialogLayout::connect_form(window, dialog.map_or(0.0, confirm_shown))
             }
             Some(FormKind::Rebase(form)) if form.message_only() => DialogLayout::reword(window),
+            Some(FormKind::WorktreeCommit(_)) => DialogLayout::reword(window),
             Some(FormKind::Rebase(form)) => {
                 DialogLayout::rebase(window, form.rows.len(), form.pushed > 0)
             }
@@ -507,6 +511,15 @@ impl App {
                 problem_in: None,
                 confirm: t!("workspace-group-rename-button"),
                 enabled: true,
+                base: String::new(),
+                base_enabled: false,
+                dir: None,
+            },
+            FormKind::WorktreeCommit(_) => FormPlan {
+                problem: None,
+                problem_in: None,
+                confirm: t!("git-ai-commit-button"),
+                enabled: !dialog.name.text().trim().is_empty(),
                 base: String::new(),
                 base_enabled: false,
                 dir: None,
@@ -792,6 +805,7 @@ impl App {
             }
             FormKind::Rebase(_) => self.submit_rebase(),
             FormKind::Remote { editing } => self.submit_remote(editing),
+            FormKind::WorktreeCommit(form) => self.submit_worktree_commit(*form),
         }
         // 已发起 git 操作时，待其完成后再关闭（[`App::form_operation_done`]），期间按钮显示
         // 「正在创建…」；未发起操作（上一个操作未完成、直接打开已有的工作树）时不等待。

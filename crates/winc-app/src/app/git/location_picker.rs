@@ -654,12 +654,25 @@ impl App {
             menu.insert(0, MenuEntry::Item(MenuCommand::LocationThisWindow, !here));
         }
         let other = tree.filter(|_| self.git.current_worktree() != worktree);
+        let mut actions = Vec::new();
+        // 其他工作树有改动时可以 AI 提交；当前工作树用提交视图里的生成按钮。
+        if other.is_some() && self.commit_generation_on() {
+            let generating = self.git.commit.generating.worktree() == Some(path);
+            if generating {
+                actions.push(MenuEntry::Item(MenuCommand::LocationAiCommitStop, true));
+            } else if self.place_state(path).changes > 0 {
+                actions.push(MenuEntry::Item(MenuCommand::LocationAiCommit, true));
+            }
+        }
         // 其他工作树有提交不在当前分支上时可以合并。
         if let Some(other) = other.filter(|w| w.branch().is_some()) {
             let ahead = self.worktree_divergence(&other.path);
             let any = ahead.is_none_or(|(_, ahead)| ahead > 0);
+            actions.push(MenuEntry::Item(MenuCommand::LocationMerge, idle && any));
+        }
+        if !actions.is_empty() {
             menu.push(MenuEntry::Separator);
-            menu.push(MenuEntry::Item(MenuCommand::LocationMerge, idle && any));
+            menu.extend(actions);
         }
         if worktree.is_some_and(|i| i > 0) {
             let removable = other.is_some_and(|w| !w.locked) && idle;

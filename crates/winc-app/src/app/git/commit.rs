@@ -33,6 +33,7 @@ mod drawer;
 pub(crate) use drawer::{DRAWER_CLOSED, DRAWER_TOP, Drawer};
 mod worktrees;
 pub(crate) use worktrees::WorktreeLine;
+pub(crate) use generate::WorktreeCommit;
 mod into;
 mod last;
 mod menu;
@@ -744,6 +745,8 @@ enum Outcome {
     IndexText(PathBuf, PathBuf, u64, Option<String>),
     /// 生成的编号和结果。失败时带有原因，以及是否提示证书设置。
     Generated(u64, Result<String, (String, bool)>),
+    /// 为其他工作树生成的编号和结果，见 [`generate::WorktreeCommit`]。
+    WorktreeGenerated(u64, Result<(WorktreeCommit, String), (String, bool)>),
     /// 提交历史读取完成。
     History(history::HistoryOutcome),
     /// 准备好了储藏或提交里一个文件的差异：请求序号、标签的标题，或者失败的原因。

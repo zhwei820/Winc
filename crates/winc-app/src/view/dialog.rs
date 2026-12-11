@@ -135,6 +135,7 @@ fn draw_card(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
         FormKind::Rebase(ref form) if form.message_only() => {
             return draw_reword(app, frame, layout);
         }
+        FormKind::WorktreeCommit(_) => return draw_reword(app, frame, layout),
         FormKind::Rebase(_) => return draw_rebase(app, frame, layout),
     };
     let card = layout.card;
@@ -422,52 +423,26 @@ fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
     }
 }
 
-/// 绘制编辑提交说明的对话框：标题行，名称列右边是提交和信息框；底部按钮左边是不能保存的原因，
-/// 或者已推送提交的提醒。
+/// 绘制只有信息框的对话框（编辑提交说明、压缩提交、AI 提交）：标题行，名称列右边是提交（AI 提交
+/// 时是工作树）和信息框；底部按钮左边是不能保存的原因，或者已推送提交的提醒。
 fn draw_reword(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
     let p = &*app.palette;
     let Some(dialog) = app.overlays.form_dialog.as_ref() else {
         return;
     };
-    let FormKind::Rebase(form) = &dialog.kind else {
+    let Some(head) = reword_head(&dialog.kind) else {
         return;
     };
-    let Some(row) = form.rows.first() else {
-        return;
-    };
-    // 压缩时提交一栏写最早、最晚的两个提交号和提交数。不用 `a..b`：它在 Git 中不含 `a`。
-    use crate::app::git::log::short;
-    let squash = match form.mode {
-        crate::app::git::rebase::RebaseMode::Squash(count) => {
-            (form.rows.get(count.saturating_sub(1))).map(|last| (count, last.commit.oid.clone()))
-        }
-        _ => None,
-    };
-    let (oid, subject) = match &squash {
-        Some((count, last)) => (
-            format!("{} – {}", short(&row.commit.oid), short(last)),
-            t!("git-squash-count", count = count).to_owned(),
-        ),
-        None => (
-            short(&row.commit.oid).to_owned(),
-            row.commit.subject.clone(),
-        ),
-    };
-    let pushed = form.pushed > 0;
     let (hover, focus, plan) = (dialog.hover, dialog.focus, app.form_plan(dialog));
     let card = layout.card;
     frame.rounded(card, RADIUS_CARD, p.editor_bg);
     let header = layout.header;
-    let title = match squash {
-        Some(_) => t!("git-squash-title"),
-        None => t!("git-reword-title"),
-    };
     ui_text(
         frame,
         app,
         header.x + SETTINGS_PAD,
         header,
-        title,
+        head.title,
         p.text,
         card,
     );
@@ -482,8 +457,7 @@ fn draw_reword(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
     );
     icons::close(frame, center(close), 7.0, p.text_muted, close);
 
-    let labels = [t!("git-reword-commit"), t!("git-reword-message")];
-    for (rect, text) in layout.labels.iter().zip(labels) {
+    for (rect, text) in layout.labels.iter().zip(head.labels) {
         let w = frame.measure(Font::ui(app.fonts.ui), text);
         ui_text(
             frame,
@@ -495,13 +469,26 @@ fn draw_reword(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
             card,
         );
     }
-    // 提交：短提交号和说明的第一行，与日志里的写法相同。
+    // 第一行：提交时是短提交号和说明的第一行，与日志里的写法相同。
     if let Some(&rect) = layout.values.first() {
         let area = rect.inset(DIALOG_FIELD_INSET, 0.0);
-        let end = super::git::log::mono(app, frame, (area.x, area), &oid, p.text_muted, area);
-        let room = (area.right() - end - 10.0).max(0.0);
-        let subject = ellipsize(frame, &subject, app.fonts.ui, room);
-        ui_text(frame, app, end + 10.0, area, &subject, p.text, area);
+        let x = match head.mono.is_empty() {
+            true => area.x,
+            false => {
+                let end = super::git::log::mono(
+                    app,
+                    frame,
+                    (area.x, area),
+                    &head.mono,
+                    p.text_muted,
+                    area,
+                );
+                end + 10.0
+            }
+        };
+        let room = (area.right() - x).max(0.0);
+        let text = ellipsize(frame, &head.text, app.fonts.ui, room);
+        ui_text(frame, app, x, area, &text, p.text, area);
     }
 
     let field_focused = app.focus == crate::app::Focus::Dialog && focus == DialogPart::Branch;
@@ -528,10 +515,7 @@ fn draw_reword(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
 
     let note = match &plan.problem {
         Some(problem) => Some((problem.as_str(), p.error)),
-        None => pushed.then(|| match squash {
-            Some(_) => (t!("git-squash-pushed-warning"), p.warning),
-            None => (t!("git-reword-pushed-warning"), p.warning),
-        }),
+        None => head.warning.map(|warning| (warning, p.warning)),
     };
     if let Some((note, color)) = note {
         let left = card.x + SETTINGS_PAD;
@@ -569,6 +553,65 @@ fn draw_reword(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
             card,
         );
     }
+}
+
+/// 只有信息框的对话框（编辑提交说明、压缩提交、AI 提交）上半部分的内容。
+struct RewordHead {
+    /// 标题。
+    title: &'static str,
+    /// 第一行和信息框的标签。
+    labels: [&'static str; 2],
+    /// 第一行开头以等宽字体写的提交号；没有时为空。
+    mono: String,
+    /// 第一行的文字。
+    text: String,
+    /// 没有问题时按钮左侧的提醒。
+    warning: Option<&'static str>,
+}
+
+/// 返回只有信息框的对话框上半部分的内容；不是这种对话框时返回 `None`。
+fn reword_head(kind: &FormKind) -> Option<RewordHead> {
+    use crate::app::git::log::short;
+    let form = match kind {
+        FormKind::WorktreeCommit(form) => {
+            let name = winc_editor::display_name(&form.path);
+            let files = t!("git-ai-commit-files", count = form.files);
+            let text = match &form.branch {
+                Some(branch) => format!("{name} · {branch} · {files}"),
+                None => format!("{name} · {files}"),
+            };
+            return Some(RewordHead {
+                title: t!("git-ai-commit-title"),
+                labels: [t!("git-ai-commit-worktree"), t!("git-reword-message")],
+                mono: String::new(),
+                text,
+                warning: None,
+            });
+        }
+        FormKind::Rebase(form) => form,
+        _ => return None,
+    };
+    let row = form.rows.first()?;
+    let pushed = form.pushed > 0;
+    // 压缩时提交一栏写最早、最晚的两个提交号和提交数。不用 `a..b`：它在 Git 中不含 `a`。
+    if let crate::app::git::rebase::RebaseMode::Squash(count) = form.mode
+        && let Some(last) = form.rows.get(count.saturating_sub(1))
+    {
+        return Some(RewordHead {
+            title: t!("git-squash-title"),
+            labels: [t!("git-reword-commit"), t!("git-reword-message")],
+            mono: format!("{} – {}", short(&row.commit.oid), short(&last.commit.oid)),
+            text: t!("git-squash-count", count = count).to_owned(),
+            warning: pushed.then(|| t!("git-squash-pushed-warning")),
+        });
+    }
+    Some(RewordHead {
+        title: t!("git-reword-title"),
+        labels: [t!("git-reword-commit"), t!("git-reword-message")],
+        mono: short(&row.commit.oid).to_owned(),
+        text: row.commit.subject.clone(),
+        warning: pushed.then(|| t!("git-reword-pushed-warning")),
+    })
 }
 
 /// 绘制交互式变基的对话框：标题行、已推送提交的提醒、提交列表、信息框和底部按钮。
