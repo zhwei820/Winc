@@ -172,6 +172,7 @@ impl Setting {
             | Setting::TerminalCursorBlinking
             | Setting::TerminalCopyOnSelect
             | Setting::TerminalConfirmClose
+            | Setting::TerminalAutoNewTab
             | Setting::TerminalRestoreOutput
             | Setting::TerminalPrompt
             | Setting::TerminalGitEditor

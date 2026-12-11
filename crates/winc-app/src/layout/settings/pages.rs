@@ -341,6 +341,7 @@ impl SettingsPage {
                     S::TerminalCopyOnSelect,
                     S::TerminalRightClick,
                     S::TerminalConfirmClose,
+                    S::TerminalAutoNewTab,
                     S::TerminalRestoreOutput,
                     S::TerminalApplicationPriority,
                 ];
@@ -665,7 +666,10 @@ impl Setting {
             | S::TerminalShellIntegration
             | S::TerminalMarkErrors
             | S::TerminalGitEditor => SettingsPage::Terminal,
-            S::TerminalRestoreOutput | S::TerminalApplicationPriority | S::TerminalOptionAsMeta => {
+            S::TerminalAutoNewTab
+            | S::TerminalRestoreOutput
+            | S::TerminalApplicationPriority
+            | S::TerminalOptionAsMeta => {
                 SettingsPage::Terminal
             }
             S::GitPath

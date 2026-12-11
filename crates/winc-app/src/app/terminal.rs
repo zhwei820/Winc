@@ -645,7 +645,8 @@ impl App {
     }
 
     /// 换到新目录后的终端：按新目录的现场重开它的标签；新目录没有记下终端、面板开着时在
-    /// 新目录里开一个标签；面板开着而新目录上次是保存的，收起面板。
+    /// 新目录里开一个标签（关了 `terminal.autoNewTab` 时改为收起面板）；面板开着而新目录上次是
+    /// 收起的，收起面板。
     pub(super) fn switch_terminal(&mut self, session: Option<&TerminalSession>) {
         match session {
             Some(session) => {
@@ -655,6 +656,11 @@ impl App {
                 self.restore_terminal(session);
             }
             None if self.terminal.primary.open && self.terminal.tab_count() == 0 => {
+                if self.config.terminal_auto_new_tab == Some(false) {
+                    eprintln!("winc: terminal.autoNewTab 已关闭，新目录没有可恢复的终端，收起面板不新开");
+                    self.set_terminal_open(false);
+                    return;
+                }
                 self.terminal.want.push(Vec::new());
                 self.start_terminal();
             }
