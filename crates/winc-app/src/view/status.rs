@@ -254,6 +254,12 @@ fn draw_content(
             icons::branch_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
         } else {
             icons::folder_small(frame, (x + 4.0, cy), fade(p.text_muted), clip);
+            // 其他仓库、工作树要提交或推送时，文件夹右上角带圆点，不必打开菜单才看到。
+            if app.other_places_pending() {
+                let r = 2.5;
+                let dot = Rect::new(x + 9.0 - r, cy - 5.0 - r, 2.0 * r, 2.0 * r);
+                frame.rect_clipped(dot, r, fade(p.accent), clip);
+            }
         }
         let arrow = (x + icon + text_w + 7.0, cy);
         icons::chevron(frame, arrow, 5.5, Direction::Down, fade(p.text_dim), clip);

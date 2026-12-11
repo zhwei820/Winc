@@ -370,6 +370,12 @@ impl App {
         state.changes > 0 || state.ahead > 0
     }
 
+    /// 当前位置以外是否有位置要提交或推送：状态栏的位置按钮据此带圆点，与位置菜单里的圆点一致。
+    pub(crate) fn other_places_pending(&self) -> bool {
+        let places = self.location_places();
+        places.iter().any(|p| !p.current && self.place_pending(p))
+    }
+
     /// 当前仓库的其他工作树中有未提交的更改的个数。
     pub(crate) fn git_other_changes(&self) -> usize {
         let groups = self.location_groups();
