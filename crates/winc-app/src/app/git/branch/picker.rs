@@ -927,6 +927,7 @@ impl App {
         self.overlays.picker.folders = false;
         self.overlays.picker.recent_files = false;
         self.overlays.picker.languages = false;
+        self.overlays.picker.snippets = false;
         self.overlays.picker.python = None;
         self.overlays.picker.notices = false;
         self.overlays.picker.vim_list = None;
@@ -1460,7 +1461,7 @@ impl App {
     /// 关闭选择器，从 `from`（`None` 是当前分支）新建分支 `name` 并切换过去。
     fn create_branch_from_picker(&mut self, name: String, from: Option<String>) {
         self.close_picker();
-        self.git_new_branch(name, from, true);
+        self.git_new_branch(name, from, true, None);
     }
 }
 

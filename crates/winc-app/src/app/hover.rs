@@ -35,6 +35,8 @@ pub enum Hover {
     Browser,
     /// 标签栏右端「运行当前文件」。
     RunFile,
+    /// 插件提供的栏按钮。
+    PluginButton(winc_config::plugin::ButtonLocation, usize),
     /// Markdown 预览里的链接（`MarkdownPreview::links` 的序号）。
     MarkdownLink(usize),
     /// 链接地址补全列表的第几行。
@@ -43,6 +45,8 @@ pub enum Hover {
     SelectionTool(crate::app::preview::markdown::toolbar::Tool),
     /// 可编辑的 Markdown 预览中鼠标下的链接（单击放置光标，`⌘` 单击才打开）。
     MarkdownLinkText(usize),
+    /// Markdown 预览中带有 `title` 属性的图片（`hits.markdown_image_titles` 的下标）。
+    MarkdownImage(usize),
     /// 终端中鼠标下的链接：（绝对行号，起始格）。
     TerminalLink(u64, usize),
     /// 可编辑的 Markdown 预览中图片的把手。
@@ -75,6 +79,8 @@ pub enum Hover {
     GitPanel(git::panel::PanelHit),
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
+    /// 提交视图中工作树或储藏区域的上沿分隔线（上下拖动可调整该区域的高度）。
+    CommitDrawerDivider(git::commit::CommitDrawer),
     /// 分栏预览中间的分隔线（左右拖动可调整两侧的宽度）。
     SplitDivider,
     /// 编辑区窗格之间的第几道分隔线（拖动可调整两侧的大小）。
@@ -202,12 +208,14 @@ impl Hover {
                 | Hover::Preview(_)
                 | Hover::Browser
                 | Hover::RunFile
+                | Hover::PluginButton(..)
                 | Hover::ViewTab(_)
                 | Hover::Outline(OutlineTarget::FoldAll)
                 | Hover::MarkdownToc(preview::markdown::TocTarget::Pin)
                 | Hover::MarkdownInsert(..)
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownLinkText(_)
+                | Hover::MarkdownImage(_)
                 | Hover::TerminalLink(..)
                 | Hover::Timestamp(_)
                 | Hover::Search(_)
@@ -221,6 +229,7 @@ impl Hover {
                         | PanelButton::Regex
                         | PanelButton::Ignored
                         | PanelButton::OpenOnly
+                        | PanelButton::Mask
                         | PanelButton::ReplaceAll
                 )
                 | Hover::RowAction(..)

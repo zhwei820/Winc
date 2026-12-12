@@ -22,17 +22,17 @@ pub struct BraceKey {
 
 /// 返回一行开头 [`MAX_LINE_CHARS`] 个字符占的显示列数。
 ///
-/// 开头全是不含制表符的 ASCII 字符时直接取字节数，无需逐字符测量；
+/// 开头全是可打印 ASCII 字符时直接取字节数，无需逐字符测量；
 /// 实测一屏数十条超长行逐字符测量约需 1.5 ms。
-fn head_cells(line: ropey::RopeSlice<'_>, tab_width: usize) -> usize {
+fn head_cells(line: ropey::RopeSlice<'_>, rule: text::CellRule) -> usize {
     let Some(text) = line.as_str() else {
-        return text::col_to_cell(line, MAX_LINE_CHARS, tab_width);
+        return text::col_to_cell(line, MAX_LINE_CHARS, rule);
     };
     let head = &text.as_bytes()[..text.len().min(MAX_LINE_CHARS)];
-    if head.is_ascii() && !head.contains(&b'\t') {
+    if head.iter().all(|b| (b' '..=b'~').contains(b)) {
         return head.len();
     }
-    text::text_cells(text.chars().take(MAX_LINE_CHARS), 0, tab_width)
+    text::text_cells(text.chars().take(MAX_LINE_CHARS), 0, rule)
 }
 
 impl App {
@@ -56,6 +56,16 @@ impl App {
     /// 代码注释是否以斜体显示（`editor.italicComments`），默认为是。
     pub(crate) fn italic_comments(&self) -> bool {
         self.config.editor_italic_comments != Some(false)
+    }
+
+    /// 是否用标签显示不可见的控制字符（`editor.renderControlCharacters`），默认为是。
+    pub(crate) fn render_control_characters(&self) -> bool {
+        self.config.render_control_characters != Some(false)
+    }
+
+    /// 返回制表位宽度为 `tab_width`、按当前设置决定控制字符宽度的列宽规则。
+    pub(crate) fn cell_rule(&self, tab_width: usize) -> text::CellRule {
+        text::CellRule::new(tab_width, self.render_control_characters())
     }
 
     /// 返回竖向括号对引导线的显示方式。
@@ -124,7 +134,7 @@ impl App {
         if self.editor_covered() || self.sync_diff_wrap() {
             return;
         }
-        let width = (self.config.word_wrap == Some(true)).then(|| self.wrap_cells());
+        let width = self.word_wrap_on().then(|| self.wrap_cells());
         let tab_width = self.editor.active_tab_width();
         let resizing = self.text_width_changing();
         let visible = self.visible_lines();
@@ -226,7 +236,7 @@ impl App {
         // 正在进行的平滑滚动按断行前的显示行计算，断行后已不再对应原先的内容。
         self.scroll.glide = None;
         self.relayout();
-        let message = match (self.config.word_wrap == Some(true), self.editor.active()) {
+        let message = match (self.word_wrap_on(), self.editor.active()) {
             // 编辑区被遮住时尚未断行，无从得知结果。
             (true, _) if self.editor_covered() => t!("editor-word-wrap-on"),
             (true, _) if self.combined_active() && self.combined_wrap_refused() => {
@@ -507,7 +517,10 @@ impl App {
                             let cut = slice.len_chars() > MAX_LINE_CHARS;
                             let note = if cut { note_cells() } else { 0 };
                             let inlays = doc.inlay_gaps(line).before(usize::MAX);
-                            (head_cells(slice, tab_width) + inlays + note, true)
+                            (
+                                head_cells(slice, doc.cell_rule(tab_width)) + inlays + note,
+                                true,
+                            )
                         }
                     };
                     // 展开的行在列索引延伸到行尾之前只有估计的宽度，不缓存。

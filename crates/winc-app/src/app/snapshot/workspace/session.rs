@@ -168,7 +168,7 @@ fn a_file_opened_at_launch_stays_active_after_unsaved_tabs_return() {
     let names: Vec<String> = (editor.tabs().iter())
         .map(|d| d.name().into_owned())
         .collect();
-    assert_eq!(names, ["a.txt", "untitled", "Cargo.toml"]);
+    assert_eq!(names, ["a.txt", "草稿", "Cargo.toml"]);
     assert_eq!(editor.active().unwrap().name(), "Cargo.toml");
     assert!(editor.tabs()[..2].iter().all(|doc| doc.is_dirty()));
 
@@ -443,7 +443,7 @@ fn quitting_keeps_unsaved_changes_for_next_time() {
         docs,
         [
             ("main.rs".into(), true),
-            ("untitled".into(), true),
+            ("草稿".into(), true),
             ("Cargo.toml".into(), false),
             ("gone.txt".into(), true),
         ]
@@ -969,4 +969,18 @@ fn switching_folders_recovers_file_edits_and_untitled_drafts() {
     for path in [a, b, backup] {
         std::fs::remove_dir_all(path).unwrap();
     }
+}
+
+/// 回归：窗口创建时的标题也用起过的名字，重启后任务栏不退回目录名。
+#[test]
+fn the_window_title_uses_the_name_given_to_the_project() {
+    let dir = sample_folder("session-title-alias");
+    let mut app = app_with(&dir, false);
+    let folder = app.editor.root().unwrap().to_path_buf();
+    let plain = app.window_title().unwrap();
+    assert_eq!(plain, app.editor.workspace.as_ref().unwrap().name);
+
+    app.rename_recent(folder, "Renamed".to_owned());
+    assert_eq!(app.window_title().as_deref(), Some("Renamed"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

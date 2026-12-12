@@ -41,6 +41,10 @@ pub(crate) enum FormKind {
     Question(Prompt, Option<String>),
     /// 克隆仓库：地址、名称、位置。
     Clone(super::clone::CloneForm),
+    /// 从 Git 地址安装或更新插件。
+    PluginGit(crate::app::plugins::PluginGitForm),
+    /// 新建插件：标识、名称、位置，见 [`crate::app::plugins`]。
+    NewPlugin,
     /// 添加远程仓库，或修改 `editing` 的地址。
     Remote { editing: Option<String> },
     /// 在 Git 日志中转到一个提交：输入提交号、分支名或标签名。
@@ -53,6 +57,8 @@ pub(crate) enum FormKind {
     AddRepository,
     /// 为指定的最近目录或项目设置别名。
     RenameGroup(PathBuf),
+    /// 给标签对应的磁盘文件改名：输入新的文件名。
+    RenameFile(PathBuf),
     /// 交互式变基。
     Rebase(Box<RebaseForm>),
     /// 连接远端主机：主机、端口，见 [`crate::app::remote`]。
@@ -121,9 +127,12 @@ impl FormKind {
             FormKind::LogPath => Some(QuestionView::log_path()),
             FormKind::AddRepository => Some(QuestionView::add_repository()),
             FormKind::RenameGroup(_) => Some(QuestionView::rename_group()),
+            FormKind::RenameFile(_) => Some(QuestionView::rename_file()),
             FormKind::Worktree
             | FormKind::Branch { .. }
             | FormKind::Clone(_)
+            | FormKind::PluginGit(_)
+            | FormKind::NewPlugin
             | FormKind::Transfer(_)
             | FormKind::Rebase(_)
             | FormKind::WorktreeCommit(_) => None,
@@ -152,6 +161,8 @@ pub(crate) struct FormDialog {
     pub new_window: bool,
     /// 分支建好以后签出它。
     pub checkout: bool,
+    /// 从远程分支新建分支时，是否将其设为新分支的上游。
+    pub track: bool,
     /// 鼠标悬停的部件。
     pub hover: Option<DialogPart>,
     /// 键盘焦点所在的部件。
@@ -363,6 +374,7 @@ impl App {
             copy: true,
             new_window: false,
             checkout: true,
+            track: true,
             hover: None,
             focus,
             running: None,
@@ -387,6 +399,9 @@ impl App {
         // 克隆完成前关闭对话框即取消克隆。
         if dialog.running.is_some() && matches!(dialog.kind, FormKind::Clone(_)) {
             self.cancel_clone();
+        }
+        if dialog.running.is_some() && matches!(dialog.kind, FormKind::PluginGit(_)) {
+            self.cancel_plugin_git();
         }
         if matches!(dialog.kind, FormKind::Question(..)) {
             self.decline_git_question();
@@ -426,8 +441,11 @@ impl App {
         let window = self.layout.window;
         let dialog = self.overlays.form_dialog.as_ref();
         match dialog.map(|d| &d.kind) {
-            Some(FormKind::Clone(_)) => {
+            Some(FormKind::Clone(_) | FormKind::NewPlugin) => {
                 DialogLayout::clone_form(window, dialog.map_or(0.0, confirm_shown))
+            }
+            Some(FormKind::PluginGit(_)) => {
+                DialogLayout::plugin_git_form(window, dialog.map_or(0.0, confirm_shown))
             }
             Some(FormKind::Connect) => {
                 DialogLayout::connect_form(window, dialog.map_or(0.0, confirm_shown))
@@ -445,7 +463,13 @@ impl App {
                 self.question_remembers(),
             ),
             Some(FormKind::Branch { .. }) => {
-                DialogLayout::compute(window, false, &[DialogPart::Checkout])
+                let options: &[DialogPart] =
+                    if dialog.and_then(|d| self.branch_remote_base(d)).is_some() {
+                        &[DialogPart::Track, DialogPart::Checkout]
+                    } else {
+                        &[DialogPart::Checkout]
+                    };
+                DialogLayout::compute(window, false, options)
             }
             // 勾选项借用已有的部件：推送时 `Copy` 是「推送标签」，`NewWindow` 是「不再询问」；
             // 拉取时 `Copy` 是「变基」。推送到某个提交为止总要确认，没有「不再询问」。
@@ -465,6 +489,19 @@ impl App {
         }
     }
 
+    /// 若当前新建分支对话框的「基于」是远程分支，返回该远程分支名（例如 `origin/main`）。
+    pub(crate) fn branch_remote_base<'a>(&self, dialog: &'a FormDialog) -> Option<&'a str> {
+        if !matches!(dialog.kind, FormKind::Branch { at: None }) {
+            return None;
+        }
+        let base = dialog.base.as_deref()?;
+        self.git
+            .branches
+            .iter()
+            .any(|b| b.remote && b.name == base)
+            .then_some(base)
+    }
+
     /// 返回「基于」一行要显示的文字：选了起点时是它的名字，否则是当前分支或当前提交。
     fn base_label(&self, base: Option<&str>) -> String {
         let current = self.git.branches.iter().find(|b| b.current && !b.remote);
@@ -482,6 +519,8 @@ impl App {
             FormKind::Branch { at } => self.branch_plan(dialog, at.as_deref()),
             FormKind::Rebase(form) => self.rebase_plan(form, dialog.name.text()),
             FormKind::Clone(form) => self.clone_plan(form),
+            FormKind::PluginGit(_) => self.plugin_git_plan(dialog),
+            FormKind::NewPlugin => self.new_plugin_plan(dialog),
             FormKind::Remote { editing } => {
                 self.remote_plan(editing.as_deref(), dialog.name.text(), dialog.second.text())
             }
@@ -519,6 +558,15 @@ impl App {
                 problem: None,
                 problem_in: None,
                 confirm: t!("git-ai-commit-button"),
+                enabled: !dialog.name.text().trim().is_empty(),
+                base: String::new(),
+                base_enabled: false,
+                dir: None,
+            },
+            FormKind::RenameFile(_) => FormPlan {
+                problem: None,
+                problem_in: None,
+                confirm: t!("workspace-file-rename-button"),
                 enabled: !dialog.name.text().trim().is_empty(),
                 base: String::new(),
                 base_enabled: false,
@@ -722,6 +770,14 @@ impl App {
             self.submit_connect();
             return;
         }
+        if matches!(dialog.kind, FormKind::PluginGit(_)) {
+            self.submit_plugin_git();
+            return;
+        }
+        if matches!(dialog.kind, FormKind::NewPlugin) {
+            self.submit_new_plugin();
+            return;
+        }
         if matches!(dialog.kind, FormKind::ForwardPort(_)) {
             self.submit_forward_port();
             return;
@@ -743,6 +799,11 @@ impl App {
             let (folder, name) = (folder.clone(), dialog.name.text().to_owned());
             self.close_form_dialog();
             self.rename_recent(folder, name);
+            return;
+        }
+        if let FormKind::RenameFile(path) = &dialog.kind {
+            let (path, name) = (path.clone(), dialog.name.text().to_owned());
+            self.submit_rename_file(path, name);
             return;
         }
         if matches!(dialog.kind, FormKind::AddRepository) {
@@ -779,14 +840,18 @@ impl App {
                 let name = dialog.name.text().trim().to_owned();
                 let from = at.or_else(|| dialog.base.clone());
                 let checkout = dialog.checkout;
-                self.git_new_branch(name, from, checkout);
+                let track = self.branch_remote_base(dialog).map(|_| dialog.track);
+                self.git_new_branch(name, from, checkout, track);
             }
             FormKind::Question(..)
             | FormKind::Connect
+            | FormKind::PluginGit(_)
+            | FormKind::NewPlugin
             | FormKind::ForwardPort(_)
             | FormKind::GoToRevision
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup(_)
+            | FormKind::RenameFile(_)
             | FormKind::LogPath
             | FormKind::AddRepository => {}
             FormKind::Clone(_) => self.submit_clone(),
@@ -1054,11 +1119,12 @@ impl App {
             | DialogPart::RebaseAction(_)
             | DialogPart::RebaseUp
             | DialogPart::RebaseDown) => self.press_rebase_part(part),
-            DialogPart::Copy | DialogPart::NewWindow | DialogPart::Checkout => {
+            DialogPart::Copy | DialogPart::NewWindow | DialogPart::Checkout | DialogPart::Track => {
                 if let Some(dialog) = &mut self.overlays.form_dialog {
                     let option = match part {
                         DialogPart::Copy => &mut dialog.copy,
                         DialogPart::NewWindow => &mut dialog.new_window,
+                        DialogPart::Track => &mut dialog.track,
                         _ => &mut dialog.checkout,
                     };
                     *option = !*option;
@@ -1171,7 +1237,7 @@ impl App {
         chosen.is_some() && chosen == self.git.remotes.get(i).map(String::as_str)
     }
 
-    /// 目录按钮选好了目录：工作树建在它下面，克隆到它下面。
+    /// 目录按钮选好了目录：工作树建在它下面，克隆到它下面，新建的插件目录也建在它下面。
     pub(in crate::app) fn worktree_folder_picked(&mut self, folder: PathBuf) {
         if let Some(dialog) = &mut self.overlays.form_dialog {
             dialog.folder = Some(folder);

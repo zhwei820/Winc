@@ -26,6 +26,8 @@ pub(super) const EDITOR: &[Field] = &[
     weight_field!(editor_font_weight),
     bool_field!("fontLigatures", editor_font_ligatures),
     bool_field!("italicComments", editor_italic_comments),
+    bool_field!("wheelZoom", wheel_zoom),
+    bool_field!("httpResponseBeside", http_split_response),
     Field {
         key: "rulers",
         read: |config, value, name, problems| {
@@ -72,6 +74,23 @@ pub(super) const EDITOR: &[Field] = &[
                 .map(|v| v as usize)
         },
         write: |config| config.tab_width.map(|width| Json::Number(width as f64)),
+    },
+    Field {
+        key: "maxTabs",
+        read: |config, value, name, problems| {
+            let label = t!("config-label-max-tabs");
+            config.max_tabs = read_number(value, name, Config::MAX_TABS_RANGE, label, problems)
+                .filter(|v| {
+                    let whole = v.fract() == 0.0;
+                    if !whole {
+                        let value = v.to_string();
+                        problems.push(t!("config-not-integer", name = name, value = value));
+                    }
+                    whole
+                })
+                .map(|v| v as usize)
+        },
+        write: |config| config.max_tabs.map(|count| Json::Number(count as f64)),
     },
     Field {
         key: "autoSave",
@@ -197,6 +216,7 @@ pub(super) const EDITOR: &[Field] = &[
     bool_field!("minimap", minimap),
     bool_field!("markUnsavedChanges", mark_unsaved_changes),
     bool_field!("renderLineEndings", render_line_endings),
+    bool_field!("renderControlCharacters", render_control_characters),
     bool_field!("inlineDiagnostics", inline_diagnostics),
     bool_field!("hoverAbove", hover_above),
     bool_field!("colorDecorators", color_decorators),

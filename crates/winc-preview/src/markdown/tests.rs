@@ -64,6 +64,27 @@ fn inline_styles_and_links_are_runs() {
 }
 
 #[test]
+fn links_and_images_preserve_markdown_and_html_titles() {
+    let md = "[a](https://a.test \"gogogo\") [b](https://b.test) ![alt](pic.png \"pic title\")\n\n\
+              <a href=\"https://c.test\" title=\"html link\">c</a> <img src=\"h.png\" title=\"html pic\">";
+    let doc = parse(md);
+    let first = paragraph(&doc.blocks[0]);
+    assert_eq!(
+        first.link_titles.first().and_then(Option::as_deref),
+        Some("gogogo")
+    );
+    assert_eq!(first.link_titles.get(1).and_then(Option::as_deref), None);
+    assert_eq!(first.images[0].title.as_deref(), Some("pic title"));
+
+    let second = paragraph(&doc.blocks[1]);
+    assert_eq!(
+        second.link_titles.first().and_then(Option::as_deref),
+        Some("html link")
+    );
+    assert_eq!(second.images[0].title.as_deref(), Some("html pic"));
+}
+
+#[test]
 fn cjk_emphasis_rejects_changes_to_underscore_pairs() {
     let doc = parse("_前文_甲**“好”**后 尾_\n\n前**“引号”**后");
     assert_eq!(
@@ -636,4 +657,36 @@ fn only_a_leading_block_between_dashes_is_front_matter() {
     assert!(matches!(doc.blocks[1], Block::Rule(_)), "{:?}", doc.blocks);
     assert!(matches!(&doc.blocks[2], Block::Heading(2, h) if h.text == "正文"));
     assert_eq!(paragraph(&doc.blocks[3]).text, "尾");
+}
+
+#[test]
+fn front_matter_can_be_laid_out_one_key_per_row() {
+    let text = "---\ntitle: 标题\ntags: \"a, b\"\n---\n";
+    let table = |doc: &Markdown| match &doc.blocks[0] {
+        Block::Table(_, rows, header) => {
+            let cells = |row: &Vec<Inline>| row.iter().map(|c| c.text.clone()).collect();
+            (
+                rows.iter().map(cells).collect::<Vec<Vec<String>>>(),
+                *header,
+            )
+        }
+        other => panic!("{other:?}"),
+    };
+    // 横排：键是表头，值在第二行。
+    let (rows, header) = table(&parse(text));
+    assert!(header);
+    assert_eq!(rows, [["title", "tags"], ["标题", "a, b"]]);
+    // 竖排：一键一行，左列的键加粗。
+    let options = Options {
+        front_vertical: true,
+        ..Options::default()
+    };
+    let doc = parse_with(text, options);
+    let (rows, header) = table(&doc);
+    assert!(!header);
+    assert_eq!(rows, [["title", "标题"], ["tags", "a, b"]]);
+    let Block::Table(_, cells, _) = &doc.blocks[0] else {
+        unreachable!()
+    };
+    assert_eq!(cells[0][0].runs[0].style.flags, Style::STRONG);
 }

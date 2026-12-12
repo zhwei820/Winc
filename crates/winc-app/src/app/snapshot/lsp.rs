@@ -14,6 +14,7 @@ mod diagnostics;
 mod interactive;
 mod remote;
 mod rename;
+mod snippet;
 mod windows;
 
 /// 等待协议事件的测试时限（5 秒）。
@@ -62,6 +63,7 @@ while IFS=' ' read -r header length && IFS= read -r blank; do
             fi
             common='"positionEncoding":"utf-16","definitionProvider":true,"referencesProvider":true'
             sync='"textDocumentSync":{"openClose":true,"change":2,"save":{"includeText":true}}'
+            [ "$fail" = nosync ] && sync='"textDocumentSync":{"openClose":true,"change":0,"save":true}'
             edits='"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"renameProvider":{"prepareProvider":true}'
             fix='"codeActionProvider":{"resolveProvider":true},"executeCommandProvider":{"commands":["sample.fix"]}'
             cards='"hoverProvider":true,"documentHighlightProvider":true,"completionProvider":{"resolveProvider":true,"triggerCharacters":["."]},"signatureHelpProvider":{"triggerCharacters":["(",","]}'
@@ -75,7 +77,7 @@ while IFS=' ' read -r header length && IFS= read -r blank; do
             opened=${body#*'"uri":"'}
             opened=${opened%%'"'*}
             case "$body" in
-                *"$uri"*) [ "$fail" = pull ] || diagnose "$uri" ;;
+                *"$uri"*) [ "$fail" = pull ] || [ "$fail" = nosync ] || diagnose "$uri" ;;
                 *) if [ "$fail" = every ]; then diagnose "$opened"; fi ;;
             esac
             send '{"jsonrpc":"2.0","method":"$/progress","params":{"token":"index","value":{"kind":"begin","title":"Indexing","percentage":45}}}'
@@ -88,6 +90,8 @@ while IFS=' ' read -r header length && IFS= read -r blank; do
             if [ "$fail" = pull ]; then
                 saved=1
                 send '{"jsonrpc":"2.0","id":"refresh-1","method":"workspace/diagnostic/refresh"}'
+            elif [ "$fail" = nosync ]; then
+                send "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"$uri\",\"version\":7,\"diagnostics\":[{\"range\":{\"start\":{\"line\":0,\"character\":3},\"end\":{\"line\":0,\"character\":7}},\"severity\":1,\"message\":\"Saved problem\"}]}}"
             fi
             ;;
         *'"method":"textDocument/diagnostic"'*)
@@ -161,7 +165,11 @@ while IFS=' ' read -r header length && IFS= read -r blank; do
                 *lsp-stale-edit*) sleep 0.5 ;;
             esac
             edit='[{"range":{"start":{"line":0,"character":3},"end":{"line":0,"character":7}},"newText":"fixed"}]'
-            send "{\"jsonrpc\":\"2.0\",\"id\":\"apply-1\",\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"$uri\":$edit}}}}"
+            if [ "$fail" = nosync ]; then
+                send "{\"jsonrpc\":\"2.0\",\"id\":\"apply-1\",\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"documentChanges\":[{\"textDocument\":{\"uri\":\"$uri\",\"version\":7},\"edits\":$edit}]}}}"
+            else
+                send "{\"jsonrpc\":\"2.0\",\"id\":\"apply-1\",\"method\":\"workspace/applyEdit\",\"params\":{\"edit\":{\"changes\":{\"$uri\":$edit}}}}"
+            fi
             ;;
         *'"method":"textDocument/documentSymbol"'*)
             reply '[{"name":"Server symbol","kind":12,"range":{"start":{"line":0,"character":0},"end":{"line":2,"character":1}},"selectionRange":{"start":{"line":0,"character":3},"end":{"line":0,"character":7}}}]'
@@ -613,5 +621,62 @@ fn finish_server_fixture(mut app: App, dir: PathBuf) {
     app.stop_all_lsp();
     wait_for(&mut app, |app| !app.lsp_running());
     drop(app);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// 验证插件语言服务器在 `localBin` 指定的项目目录中找到程序：这样的程序来自项目，打开「启动
+/// 所有项目的语言服务器」时也先询问，用户启用后才启动。
+#[test]
+fn plugin_servers_found_in_project_folders_ask_before_starting() {
+    use winc_config::plugin::Permission;
+
+    use crate::app::plugins::PluginCatalog;
+
+    let dir = sample_folder("lsp-local-bin");
+    let file = dir.join("short.rs");
+    let script = dir.join("node_modules/.bin/fake-ls");
+    let trace = dir.join("messages.jsonl");
+    let uri = winc_lsp::file_uri(&file).unwrap();
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    winc_backend::testing::write_script(&script, SERVER);
+    let command = format!("fake-ls {uri} {} ok", trace.display());
+    let plugins = dir.join("plugins/ls");
+    std::fs::create_dir_all(&plugins).unwrap();
+    let manifest = format!(
+        r#"{{"id":"ls","name":"LS","version":"1.0.0","winc":">=0.2.0","permissions":["process"],
+        "contributes":{{"languageServers":[
+            {{"language":"rust","command":{},"localBin":["node_modules/.bin"]}}
+        ]}}}}"#,
+        winc_config::Json::String(command).compact()
+    );
+    std::fs::write(plugins.join("plugin.json"), manifest).unwrap();
+    let mut app = app_with(&file, false);
+    app.config.lsp_enabled = Some(true);
+    app.config.lsp_auto_start = Some(true);
+    app.config.plugins_enabled = Some(true);
+    app.config.plugins_active.insert("ls".into(), true);
+    app.state
+        .approve_plugin("ls", "1.0.0", &[Permission::Process]);
+    let catalog = PluginCatalog::load(dir.join("plugins"), &[], || true);
+    app.receive_plugins(Some(Arc::new(catalog)));
+    let id = app.editor.active().unwrap().id;
+    app.probe_lsp(id, false);
+    let key = ServerKey {
+        root: dir.clone(),
+        program: script,
+        args: vec![uri.into(), trace.clone().into_os_string(), "ok".into()],
+        options: None,
+        user_options: None,
+        env: Vec::new(),
+    };
+    assert!(offers(&app, &key));
+    assert_eq!(starts(&trace), 0);
+    app.run_top_notice_action();
+    wait_for(&mut app, |app| {
+        app.editor.active().unwrap().lsp_diagnostics(0..2).count() == 2
+    });
+    assert_eq!(app.state.lsp_approved.len(), 1);
+    app.stop_all_lsp();
+    wait_for(&mut app, |app| !app.lsp_running());
     std::fs::remove_dir_all(dir).unwrap();
 }

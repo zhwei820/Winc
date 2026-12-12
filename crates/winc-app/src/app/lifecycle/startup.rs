@@ -45,7 +45,7 @@ impl App {
         };
         let font_system = fonts;
         let fonts = ViewFonts::of(&config);
-        let metrics = crate::app::lifecycle::TextMetrics::of(&font_system, &fonts);
+        let metrics = crate::app::lifecycle::TextMetrics::of(&font_system, &fonts, 1.0);
         let panel_visible = editor.workspace.is_some();
         // 主题以配置为准；配置中没有时参考环境变量 `WINC_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
@@ -66,6 +66,9 @@ impl App {
                 config_rev: 0,
             },
             config,
+            plugins: None,
+            plugin_command_runs: Default::default(),
+            plugin_secrets: Default::default(),
             theme_choice,
             state: State::default(),
             lsp: Default::default(),
@@ -92,6 +95,8 @@ impl App {
                 closed_picker: None,
                 close_pressed: None,
                 control_pressed: None,
+                deferred_press: None,
+                settings_plugin_pressed: None,
                 cursor_icon: CursorIcon::Default,
                 drag_scrolled_at: None,
                 text_drag_doc: None,
@@ -176,6 +181,8 @@ impl App {
             overlays: crate::app::input::Overlays {
                 form_dialog: None,
                 parked_dialog: None,
+                plugin_input: None,
+                parked_plugin_input: None,
                 alert: None,
                 picker: Default::default(),
                 context_menu: None,
@@ -186,6 +193,7 @@ impl App {
             preview_tab: None,
             startup_file: None,
             clipboard: Default::default(),
+            snippet: None,
             vim: None,
             bars: crate::app::editor::InputBars {
                 search: Search::default(),

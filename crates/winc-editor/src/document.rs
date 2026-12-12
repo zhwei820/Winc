@@ -16,7 +16,7 @@ use winc_backend::fs::Stamp;
 use ropey::Rope;
 use winc_core::edit::{EditKind, Transaction};
 use winc_core::selection::merge;
-use winc_core::text::{Aligned, CellLayout, ColumnWidths, Columns};
+use winc_core::text::{Aligned, CellLayout, CellRule, ColumnWidths, Columns};
 use winc_core::transform::{JsonError, JsonLayout};
 use winc_core::{History, Indent, LineEnding, Lines, Selection, diff, indent, transform};
 use winc_i18n::t;
@@ -43,12 +43,16 @@ use winc_preview::table::Table;
 mod brackets;
 mod changed;
 pub(crate) mod content;
+mod defaults;
+pub use defaults::LanguageDefaults;
 pub(crate) mod diagnostics;
 pub(crate) mod disk;
 pub mod editorconfig;
 mod edits;
 pub mod encoding;
 mod indentation;
+mod language;
+pub(crate) use language::make_highlighter;
 pub(crate) mod lsp;
 mod parked;
 pub(crate) use parked::Parked;
@@ -414,6 +418,8 @@ pub struct Document {
     ///
     /// 有多个光标时是其中的主选区，其余的见 `Document::extra`。
     pub selection: Selection,
+    /// 修改代码片段时记录的字符范围。
+    pub(crate) snippet_edits: Option<Vec<crate::snippet::Edit>>,
     /// 连续上下移动光标时保持的显示列（从 0 起）；其他命令会将其重置。
     pub goal_cell: Option<usize>,
     /// 撤销与重做栈，同时记录内容是否已保存。
@@ -442,6 +448,10 @@ pub struct Document {
     pub readonly: bool,
     /// 用户是否把文档设为只读：不接受编辑，已有的修改仍可保存。
     locked: bool,
+    /// 标签是否固定：固定的标签排在最左边，批量关闭时保留。
+    pinned: bool,
+    /// 用户是否锁定了 Markdown 预览里的编辑：只在只看预览时有效，换到源代码或分栏即解除。
+    preview_locked: bool,
     /// 所在的窗口是否把全部文档设为只读（见 [`Editor::set_all_locked`](crate::Editor)）。
     all_locked: bool,
     /// 无法显示的文件：标签中只显示原因。
@@ -513,6 +523,10 @@ pub struct Document {
     pub(crate) parked: Parked,
     /// CSV、TSV 是否按列对齐显示（见 [`Editor::set_align_columns`](crate::Editor)）。
     align_columns: bool,
+    /// 是否用标签显示不可见的控制字符（见 [`Editor::set_render_controls`](crate::Editor)）。
+    render_controls: bool,
+    /// 窗口给出的各语言编辑器默认值，以及按当前语言查得的一项。
+    defaults: defaults::Defaults,
     /// 表格的分隔符（[`Document::delimiter`]），按（版本、语言）缓存。
     delimiter_memo: Cell<Option<(u64, &'static str, Option<char>)>>,
     /// CSV、TSV 按列对齐时每一列的起始位置，按（版本、Tab 宽度）缓存。
@@ -558,6 +572,8 @@ pub struct Document {
     /// 语言是否经 [`Document::choose_language`] 指定，而不是按文件名识别：为真时现场和备份记下
     /// 该语言，下次启动时恢复。
     language_chosen: bool,
+    /// 备份中待按窗口关联查找的语言标识。
+    pub(crate) restored_language: Option<Box<str>>,
     /// 按 Unicode 转义读入时各行原来的写法：保存时未修改的行按它写回。
     escape_origin: Option<std::sync::Arc<charset::EscapeOrigin>>,
 }
@@ -595,6 +611,7 @@ impl Document {
             path: None,
             opened_path: None,
             selection: Selection::default(),
+            snippet_edits: None,
             goal_cell: None,
             history: History::default(),
             replaced: Vec::new(),
@@ -608,6 +625,8 @@ impl Document {
             tab_width_override: None,
             readonly: false,
             locked: false,
+            pinned: false,
+            preview_locked: false,
             all_locked: false,
             unsupported: None,
             picture: None,
@@ -639,6 +658,8 @@ impl Document {
             marks: Marks::default(),
             parked: Parked::default(),
             align_columns: true,
+            render_controls: true,
+            defaults: defaults::Defaults::default(),
             delimiter_memo: Cell::new(None),
             columns: None,
             column_widths: None,
@@ -659,6 +680,7 @@ impl Document {
             pending_new: false,
             chosen: None,
             language_chosen: false,
+            restored_language: None,
             escape_origin: None,
         }
     }
@@ -816,20 +838,19 @@ impl Document {
         let Content::Rope(rope) = &self.text else {
             return None;
         };
+        let rule = self.cell_rule(tab_width);
         let widths = match self.column_widths.take() {
-            Some((old, mut widths))
-                if widths.separator == separator && widths.tab_width == tab_width =>
-            {
+            Some((old, mut widths)) if widths.separator == separator && widths.rule == rule => {
                 let (head, old_end, new_end) = changed_lines(&old, rope);
                 let removed = old.slice(old.line_to_char(head)..old.line_to_char(old_end));
                 let inserted = rope.slice(rope.line_to_char(head)..rope.line_to_char(new_end));
                 if widths.update(removed.chunks(), inserted.chunks()) {
                     widths
                 } else {
-                    ColumnWidths::measure(separator, rope.chunks(), tab_width)
+                    ColumnWidths::measure(separator, rope.chunks(), rule)
                 }
             }
-            _ => ColumnWidths::measure(separator, rope.chunks(), tab_width),
+            _ => ColumnWidths::measure(separator, rope.chunks(), rule),
         };
         let (_, widths) = self.column_widths.insert((rope.clone(), widths));
         Some(widths)
@@ -873,9 +894,10 @@ impl Document {
         }
         let content = self.text.line_content(line);
         let gaps = self.inlay_gaps(line);
+        let rule = self.cell_rule(tab_width);
         match columns {
-            Some(columns) => Aligned { columns, tab_width }.col_to_cell(content.slice(), col),
-            None => winc_core::text::col_to_cell_gapped(content.slice(), col, tab_width, gaps),
+            Some(columns) => Aligned { columns, rule }.col_to_cell(content.slice(), col),
+            None => winc_core::text::col_to_cell_gapped(content.slice(), col, rule, gaps),
         }
     }
 
@@ -905,9 +927,10 @@ impl Document {
         }
         let content = self.text.line_content(line);
         let gaps = self.inlay_gaps(line);
+        let rule = self.cell_rule(tab_width);
         match columns {
-            Some(columns) => Aligned { columns, tab_width }.cell_to_col(content.slice(), cell),
-            None => winc_core::text::cell_to_col_gapped(content.slice(), cell, tab_width, gaps),
+            Some(columns) => Aligned { columns, rule }.cell_to_col(content.slice(), cell),
+            None => winc_core::text::cell_to_col_gapped(content.slice(), cell, rule, gaps),
         }
     }
 
@@ -916,7 +939,11 @@ impl Document {
         let Content::Rope(rope) = &self.text else {
             return None;
         };
-        Some(Columns::measure(separator, rope.chunks(), tab_width))
+        Some(Columns::measure(
+            separator,
+            rope.chunks(),
+            self.cell_rule(tab_width),
+        ))
     }
 
     /// 按列对齐时的分隔符（[`Document::delimiter`]）；关闭了按列对齐、不是表格、是大文件或超过
@@ -981,6 +1008,35 @@ impl Document {
         }
     }
 
+    /// 是否用标签显示不可见的控制字符（见 [`Document::set_render_controls`]）。
+    pub fn render_controls(&self) -> bool {
+        self.render_controls
+    }
+
+    /// 返回按 `tab_width` 与当前控制字符显示开关构成的列宽规则。
+    pub fn cell_rule(&self, tab_width: usize) -> CellRule {
+        CellRule::new(self.tab_width(tab_width), self.render_controls)
+    }
+
+    /// 设置是否用标签显示不可见的控制字符，并失效依赖行宽的缓存与断行结果。
+    pub fn set_render_controls(&mut self, on: bool) {
+        if self.render_controls == on {
+            return;
+        }
+        self.render_controls = on;
+        self.columns = None;
+        self.column_widths = None;
+        self.whole.forget();
+        self.inlay_epoch += 1;
+        if let Some(diff) = &mut self.diff {
+            diff.set_render_controls(on);
+        }
+        if let Some(wrap) = self.folds.wrap() {
+            let (width, tab_width) = (wrap.width, wrap.rule.tab_width);
+            self.ensure_wrap(Some(width), tab_width);
+        }
+    }
+
     /// 创建对应文件已不在磁盘上的文档：内容为空，未保存的内容只能从备份恢复
     /// （见 [`Document::restore_unsaved`]）。
     ///
@@ -1038,9 +1094,38 @@ impl Document {
         !self.readonly
     }
 
+    /// 标签是否固定。
+    pub fn is_pinned(&self) -> bool {
+        self.pinned
+    }
+
+    /// 固定或取消固定标签；标签的位置由 [`Editor::pin_tab`](crate::Editor) 调整。
+    pub fn set_pinned(&mut self, pinned: bool) {
+        self.pinned = pinned;
+    }
+
     /// 由用户把文档设为只读或恢复为可以编辑。
     pub fn set_locked(&mut self, locked: bool) {
         self.locked = locked;
+    }
+
+    /// 是否正在只看 Markdown 的预览、可以锁定预览里的编辑：文档自身可以编辑，窗口也没有把全部
+    /// 文档设为只读。
+    pub fn preview_lockable(&self) -> bool {
+        self.rendered
+            && self.preview_kind() == Some(PreviewKind::Markdown)
+            && self.can_lock()
+            && !self.all_locked
+    }
+
+    /// 预览里的编辑是否被锁定（见 [`Document::preview_lockable`]）。
+    pub fn is_preview_locked(&self) -> bool {
+        self.preview_locked
+    }
+
+    /// 锁定或恢复预览里的编辑；换到源代码或分栏时自动恢复。
+    pub fn set_preview_locked(&mut self, locked: bool) {
+        self.preview_locked = locked;
     }
 
     /// 所在的窗口是否把全部文档设为只读。
@@ -1057,7 +1142,12 @@ impl Document {
     pub fn readonly_reason(&self) -> Option<&'static str> {
         let locked = || self.locked.then(|| t!("editor-readonly-locked"));
         let all = || self.all_locked.then(|| t!("editor-readonly-all"));
-        self.unwritable_reason().or_else(locked).or_else(all)
+        let preview =
+            || (self.preview_locked && self.rendered).then(|| t!("editor-readonly-preview-locked"));
+        self.unwritable_reason()
+            .or_else(locked)
+            .or_else(all)
+            .or_else(preview)
     }
 
     /// 应用不由用户发起的事务（磁盘上的新内容、备份中的内容），不受用户设置的只读限制。
@@ -1207,54 +1297,8 @@ impl Document {
         self.text.text_range(from, to, COPY_LIMIT)
     }
 
-    /// 按文件名确定语言并重建高亮状态；无法按文件名识别时按首行的 `#!` 识别。
-    ///
-    /// 语言变化会影响列对齐和折叠，因此同时递增 `revision`，使按内容缓存的结果失效。
-    pub fn set_language(&mut self, file_name: &str) {
-        // `#!` 行通常很短，只取开头 `SHEBANG_CHARS` 个字符，超长的首行无需整行复制。
-        let first_line: String = self
-            .text
-            .line_prefix(0, SHEBANG_CHARS * 4)
-            .slice()
-            .chars()
-            .take(SHEBANG_CHARS)
-            .collect();
-        self.choose_language(winc_syntax::detect_with_first_line(file_name, &first_line));
-        self.language_chosen = false;
-    }
-
-    /// 改用状态栏中选择的语言 `language`：重建高亮状态，并使按内容缓存的结果失效，见
-    /// [`Document::set_language`]。
-    /// 换用预览方式不同的语言时回到源代码。
-    pub fn choose_language(&mut self, language: &'static winc_syntax::Language) {
-        self.language_chosen = true;
-        if self.preview_mode() != PreviewMode::Source
-            && PreviewKind::of(language) != self.preview_kind()
-        {
-            self.set_preview_mode(PreviewMode::Source);
-        }
-        self.highlighter = Highlighter::new(language);
-        // 列对齐、折叠、粘滞滚动的结果取决于语言，而缓存的键只有（版本、Tab 宽度）。重命名改变
-        // 扩展名（`a.txt` → `a.csv`）时文本不变，因此递增 `revision` 使缓存失效。
-        self.revision += 1;
-        self.columns = None;
-        self.follow_unicode_escapes();
-    }
-
-    /// 为文档选择窗口注册的词法定义。
-    pub fn choose_runtime_language(&mut self, registry: &winc_syntax::LanguageRegistry, id: &str) {
-        let highlighter = registry.highlighter(id);
-        self.choose_language(highlighter.language());
-        self.highlighter = highlighter;
-    }
-
-    /// 返回经 [`Document::choose_language`] 指定的语言；语言按文件名识别时返回 `None`。
-    pub fn chosen_language(&self) -> Option<&'static winc_syntax::Language> {
-        self.language_chosen.then(|| self.highlighter.language())
-    }
-
-    /// 标签上显示的名字：输出标签用 `title`，否则用文件名；未命名文档用 `untitled_name`，没有
-    /// 时是 `untitled`。
+    /// 标签上显示的名字：输出标签用 `title`，否则用文件名；未命名文档有 `untitled_name` 时优先
+    /// 使用它，否则提取正文首个有效行作为标题，无有效内容时回退为 `untitled`。
     pub fn name(&self) -> Cow<'_, str> {
         if let Some(title) = &self.title {
             return Cow::Borrowed(title);
@@ -1262,7 +1306,13 @@ impl Document {
         if let Some(name) = self.path.as_deref().and_then(Path::file_name) {
             return name.to_string_lossy();
         }
-        Cow::Borrowed(self.untitled_name.as_deref().unwrap_or("untitled"))
+        if let Some(name) = &self.untitled_name {
+            return Cow::Borrowed(name);
+        }
+        match self.text.untitled_title() {
+            Some(title) => Cow::Owned(title),
+            None => Cow::Borrowed("untitled"),
+        }
     }
 
     /// 是否有未保存的修改。
@@ -1383,6 +1433,7 @@ impl Document {
             lsp: &mut self.lsp,
             inlays: &mut self.inlays,
             run: &mut self.run,
+            snippet: &mut self.snippet_edits,
         });
         self.selection = transaction.after.clamped(self.text.end_pos());
         let extra = transaction.extra_after.clone();

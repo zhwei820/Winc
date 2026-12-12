@@ -36,6 +36,10 @@ pub(crate) enum ScrollTarget {
     CommitHistory,
     /// 提交视图的分支一组。
     CommitBranches,
+    /// 提交视图中工作树一组的各行。
+    CommitWorktrees,
+    /// 提交视图中储藏一组的各行。
+    CommitStashes,
     /// 文件视图底部的大纲列表。
     Outline,
     /// 全局搜索的结果列表。
@@ -80,6 +84,8 @@ impl ScrollTarget {
                 | Self::Commit
                 | Self::CommitHistory
                 | Self::CommitBranches
+                | Self::CommitWorktrees
+                | Self::CommitStashes
                 | Self::Outline
                 | Self::Results
                 | Self::Tree
@@ -102,6 +108,9 @@ impl App {
         }
         if self.popup().is_some() {
             return ScrollTarget::Popup;
+        }
+        if self.overlays.plugin_input.is_some() {
+            return ScrollTarget::Dialog;
         }
         if self.overlays.form_dialog.is_some() {
             return if self.picker_chooses_form_base() {
@@ -189,6 +198,14 @@ impl App {
             && (self.sidebar_branch_rows_area()).is_some_and(|rows| rows.contains(x, y))
         {
             ScrollTarget::CommitBranches
+        } else if self.commit_shown()
+            && (self.worktree_rows_area()).is_some_and(|rows| rows.contains(x, y))
+        {
+            ScrollTarget::CommitWorktrees
+        } else if self.commit_shown()
+            && (self.stash_rows_area()).is_some_and(|rows| rows.contains(x, y))
+        {
+            ScrollTarget::CommitStashes
         } else if self.outline_shown() && self.outline_list().contains(x, y) {
             ScrollTarget::Outline
         } else if self.panel_shown() && l.sidebar.contains(x, y) {
@@ -267,7 +284,13 @@ impl App {
                 self.popup_wheel(dy);
                 self.pointer.mouse = mouse;
             }
-            ScrollTarget::Dialog => self.rebase_wheel(dy),
+            ScrollTarget::Dialog => {
+                if self.overlays.plugin_input.is_some() {
+                    self.wheel_plugin_input(dy);
+                } else {
+                    self.rebase_wheel(dy);
+                }
+            }
             ScrollTarget::Settings => self.settings_scroll_by(dy),
             ScrollTarget::SettingsNav => self.settings_nav_scroll_by(dy),
             ScrollTarget::TerminalFind(on_field) => {
@@ -326,6 +349,8 @@ impl App {
             | ScrollTarget::Commit
             | ScrollTarget::CommitHistory
             | ScrollTarget::CommitBranches
+            | ScrollTarget::CommitWorktrees
+            | ScrollTarget::CommitStashes
             | ScrollTarget::Outline
             | ScrollTarget::Results
             | ScrollTarget::LogDetails
@@ -366,6 +391,8 @@ impl App {
             ScrollTarget::Commit => Some(self.git.commit.scroll),
             ScrollTarget::CommitHistory => Some(self.git.commit.history.scroll),
             ScrollTarget::CommitBranches => Some(self.git.commit.branches_scroll),
+            ScrollTarget::CommitWorktrees => Some(self.git.commit.worktrees.scroll),
+            ScrollTarget::CommitStashes => Some(self.git.commit.stashes.scroll),
             ScrollTarget::Outline => Some(self.panels.outline.scroll),
             ScrollTarget::Results => Some(self.panels.global.scroll),
             ScrollTarget::Tree => Some(self.panels.tree.scroll),
@@ -396,6 +423,8 @@ impl App {
             ScrollTarget::Commit => self.commit_max_scroll(),
             ScrollTarget::CommitHistory => self.history_max_scroll(),
             ScrollTarget::CommitBranches => self.sidebar_branches_max_scroll(),
+            ScrollTarget::CommitWorktrees => self.worktree_max_scroll(),
+            ScrollTarget::CommitStashes => self.stash_max_scroll(),
             ScrollTarget::Outline => self.outline_max_scroll(),
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
@@ -434,6 +463,8 @@ impl App {
             ScrollTarget::Commit => self.git.commit.scroll = scroll,
             ScrollTarget::CommitHistory => self.git.commit.history.scroll = scroll,
             ScrollTarget::CommitBranches => self.git.commit.branches_scroll = scroll,
+            ScrollTarget::CommitWorktrees => self.git.commit.worktrees.scroll = scroll,
+            ScrollTarget::CommitStashes => self.git.commit.stashes.scroll = scroll,
             ScrollTarget::Outline => self.panels.outline.scroll = scroll,
             ScrollTarget::Results => self.panels.global.scroll = scroll,
             ScrollTarget::Tree => self.panels.tree.scroll = scroll,
