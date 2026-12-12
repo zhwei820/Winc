@@ -90,6 +90,7 @@ impl Setting {
             }
             Setting::EditorRulers => Some(t!("settings-editor-rulers-desc")),
             Setting::StatusBar => Some(t!("settings-status-bar-desc")),
+            Setting::SolPrice => Some(t!("settings-sol-price-desc")),
             Setting::FullTabNames => Some(t!("settings-full-tab-names-desc")),
             Setting::CloseTabOnDoubleClick => Some(t!("settings-close-tab-on-double-click-desc")),
             Setting::NewFileOnDoubleClick => Some(t!("settings-new-file-on-double-click-desc")),
@@ -154,6 +155,7 @@ impl Setting {
             Setting::Proxy => Some(t!("settings-proxy-desc")),
             Setting::GitInlineBlame => Some(t!("settings-git-inline-blame-desc")),
             Setting::GitCommitHistory => Some(t!("settings-git-commit-history-desc")),
+            Setting::GitStashSection => Some(t!("settings-git-stash-section-desc")),
             Setting::GitLineCounts => Some(t!("settings-git-line-counts-desc")),
             Setting::GitAutoFetch => Some(t!("settings-git-auto-fetch-desc")),
             Setting::GitTree => Some(t!("settings-git-tree-desc")),
@@ -185,6 +187,7 @@ impl Setting {
             Setting::TerminalCopyOnSelect => Some(t!("settings-terminal-copy-on-select-desc")),
             Setting::TerminalRightClick => Some(t!("settings-terminal-right-click-desc")),
             Setting::TerminalConfirmClose => Some(t!("settings-terminal-confirm-close-desc")),
+            Setting::TerminalAutoNewTab => Some(t!("settings-terminal-auto-new-tab-desc")),
             Setting::TerminalRestoreOutput => Some(t!("settings-terminal-restore-output-desc")),
             Setting::TerminalPrompt => Some(t!("settings-terminal-prompt-desc")),
             Setting::TerminalGitEditor => Some(t!("settings-terminal-git-editor-desc")),
