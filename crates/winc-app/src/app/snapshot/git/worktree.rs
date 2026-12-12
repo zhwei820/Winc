@@ -288,6 +288,8 @@ fn commit_worktrees_and_stashes_drawers_can_be_drag_resized() {
     std::fs::write(root.join("a.txt"), "stashed\n").unwrap();
     git_in(&root, &["stash", "push", "-q", "-m", "s1"]);
 
+    // 收起分支一组：测试窗口矮，它占去的一半高度让工作树、储藏两组放不下。
+    app.git.commit.branches_folded = true;
     app.run_action(Action::ShowCommit);
     app.git_refresh();
     app.git.commit.worktrees.open = true;
@@ -297,6 +299,7 @@ fn commit_worktrees_and_stashes_drawers_can_be_drag_resized() {
 
     let wt_div = app.commit_drawer_divider(CommitDrawer::Worktrees);
     let st_div = app.commit_drawer_divider(CommitDrawer::Stashes);
+    eprintln!("DBG {:?} {:?} {:?} {:?} wt_h={} st_h={}", app.commit_parts().worktrees, app.commit_parts().stashes, app.commit_parts().list, app.layout.sidebar, app.worktree_section_height(), app.stash_section_height()); eprintln!("DBG2 {:?} {:?}", app.git.commit.worktrees.motion.is_some(), app.git.commit.stashes.motion.is_some());
     assert!(wt_div.h > 0.0 && st_div.h > 0.0);
 
     // 向上拖动储藏和工作树上沿分隔线后高度增加，且改动列表保留最小可用高度。
