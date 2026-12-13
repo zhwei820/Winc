@@ -163,9 +163,6 @@ pub(crate) mod ime {
         let state = app.text_input_state();
         let mut preedit = PREEDIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (events, reset) = step(&state, &mut preedit);
-        if !events.is_empty() {
-            eprintln!("IMEDBG {:?} {:?} {:?} -> {:?}", state.text, state.selection, state.compose_region, events);
-        }
         if let Some(reset) = reset {
             app.set_text_input_state(reset);
         }

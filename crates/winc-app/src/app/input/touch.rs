@@ -433,6 +433,15 @@ impl App {
                 self.on_mouse_down(MouseButton::Left);
                 self.on_mouse_up(MouseButton::Left);
                 self.touch.tapping = false;
+                // Android 上启用输入法即弹出软键盘，而软键盘可以被用户或系统收起，winc 不知道：
+                // 点到能输入文字的地方时再要一次。
+                #[cfg(target_os = "android")]
+                if self.takes_text()
+                    && let Some(window) = &self.window.handle
+                {
+                    window.set_ime_allowed(true);
+                    self.ime.allowed = Some(true);
+                }
             }
             Action::Pinch {
                 center: (x, y),
