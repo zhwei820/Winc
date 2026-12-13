@@ -67,5 +67,5 @@ echo "$apk"
 if [ $install = 1 ]; then
     adb="$sdk/platform-tools/adb"
     "$adb" install -r "$apk"
-    "$adb" shell am start -n si.winc/com.google.androidgamesdk.GameActivity
+    "$adb" shell am start -n si.winc/.WincActivity
 fi

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 系统栏透明，下面露出窗口底色（内容区由 WincActivity 让开系统栏）；图标按深浅色取反色。 -->
+    <style name="Theme.Winc" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/winc_frame</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+</resources>

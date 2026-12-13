@@ -1377,6 +1377,11 @@ impl ApplicationHandler<Envelope> for Winc {
                     self.window_event(event_loop, id, WindowEvent::Ime(ime));
                 }
             }
+            if let Some(theme) = crate::android::system_theme_change() {
+                for slot in &mut self.windows {
+                    slot.app.system_theme_changed(theme);
+                }
+            }
         }
         let wake = self.next_wake();
         let ask = self.windows.iter().any(|slot| slot.app.asks_before_quit());

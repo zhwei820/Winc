@@ -78,7 +78,7 @@ impl App {
     }
 
     /// 系统当前的外观，取不到时为深色；还没有窗口时返回 `None`。
-    #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     pub(in crate::app) fn system_theme(&self) -> Option<Theme> {
         let window = self.window.handle.as_ref()?;
         Some(window.theme().unwrap_or(Theme::Dark))
@@ -88,6 +88,12 @@ impl App {
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn system_theme(&self) -> Option<Theme> {
         Some(crate::color_scheme::current().unwrap_or(Theme::Dark))
+    }
+
+    /// 系统设置中的深色模式（见 `crate::android::system_theme`）。
+    #[cfg(target_os = "android")]
+    pub(in crate::app) fn system_theme(&self) -> Option<Theme> {
+        Some(crate::android::system_theme())
     }
 
     /// 系统的外观变成了 `theme`：没有固定主题且深浅不同时跟随。

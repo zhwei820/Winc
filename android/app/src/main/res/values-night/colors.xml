@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色「Winc 夜航」的窗口底色。 -->
+    <color name="winc_frame">#15171C</color>
+</resources>

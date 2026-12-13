@@ -235,3 +235,24 @@ pub(crate) mod ime {
         text.len()
     }
 }
+
+/// 系统的深浅色（设置中的深色模式）。winit 在 Android 上不报告外观，从系统配置读。
+pub(crate) fn system_theme() -> winit::window::Theme {
+    use winit::platform::android::activity::ndk::configuration::UiModeNight;
+    match app().config().ui_mode_night() {
+        UiModeNight::Yes => winit::window::Theme::Dark,
+        _ => winit::window::Theme::Light,
+    }
+}
+
+/// 自上次调用以来系统的深浅色变了时返回新的外观；第一次调用只记下当前外观。
+///
+/// 切换深色模式时系统只发出配置变化，winit 不转成外观变化的事件，由事件循环每次醒来时核对。
+pub(crate) fn system_theme_change() -> Option<winit::window::Theme> {
+    static LAST: std::sync::Mutex<Option<winit::window::Theme>> = std::sync::Mutex::new(None);
+    let theme = system_theme();
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let changed = last.is_some_and(|last| last != theme);
+    *last = Some(theme);
+    changed.then_some(theme)
+}

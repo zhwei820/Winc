@@ -4,12 +4,12 @@
     <application
         android:label="Winc"
         android:extractNativeLibs="false">
-        <!-- GameActivity 加载 libwinc.so 并提供输入法连接（NativeActivity 没有，输入法的文字
-             送不进来）。旋转、键盘、深浅色等变化时不重建 Activity，由 winit 交给 winc 重新布局。 -->
+        <!-- WincActivity 是 GameActivity：加载 libwinc.so 并提供输入法连接（NativeActivity 没有，
+             输入法的文字送不进来）。旋转、键盘、深浅色等变化时不重建 Activity，由 winit 交给 winc 重新布局。 -->
         <activity
-            android:name="com.google.androidgamesdk.GameActivity"
+            android:name="si.winc.WincActivity"
             android:exported="true"
-            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:theme="@style/Theme.Winc"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
             <meta-data android:name="android.app.lib_name" android:value="winc" />
