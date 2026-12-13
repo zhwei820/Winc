@@ -77,8 +77,8 @@ impl App {
         let CommitTarget::BranchRow(i) = hit(&self.hits.commit, x, y)? else {
             return None;
         };
-        match self.sidebar_branch_rows().into_iter().nth(i)? {
-            crate::app::git::log::BranchRow::Branch { index, .. } => Some(index),
+        match self.sidebar_branch_rows().get(i)? {
+            crate::app::git::log::BranchRow::Branch { index, .. } => Some(*index),
             _ => None,
         }
     }
@@ -92,8 +92,10 @@ impl App {
         let CommitTarget::BranchRow(i) = hit(&self.hits.commit, x, y)? else {
             return None;
         };
-        match self.sidebar_branch_rows().into_iter().nth(i)? {
-            crate::app::git::log::BranchRow::Folder { remote, path, .. } => Some((remote, path)),
+        match self.sidebar_branch_rows().get(i)? {
+            crate::app::git::log::BranchRow::Folder { remote, path, .. } => {
+                Some((*remote, path.clone()))
+            }
             _ => None,
         }
     }

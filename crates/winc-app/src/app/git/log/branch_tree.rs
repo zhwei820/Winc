@@ -76,13 +76,13 @@ pub(crate) fn file_groups(root: &Path, files: &[CommitFile]) -> Vec<(Option<Stri
 
 impl App {
     /// 在分支面板的各行 `rows` 里，展开的分支下面插入它的提交，展开的提交下面插入它改动的文件。
-    pub(super) fn grow_branch_tree(&self, rows: Vec<BranchRow>) -> Vec<BranchRow> {
+    pub(super) fn grow_branch_tree(&self, rows: Rc<[BranchRow]>) -> Rc<[BranchRow]> {
         let tree = &self.git.log.branch_tree;
         if tree.open.is_empty() {
             return rows;
         }
         let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
+        for row in rows.iter().cloned() {
             let open = match &row {
                 BranchRow::Branch { index, depth, .. } => (self.git.branches.get(*index))
                     .filter(|b| tree.open.contains(&b.name))
@@ -94,7 +94,7 @@ impl App {
                 self.branch_tree_commits(&branch, depth, &mut out);
             }
         }
-        out
+        out.into()
     }
 
     fn branch_tree_commits(&self, branch: &str, depth: usize, out: &mut Vec<BranchRow>) {
@@ -234,7 +234,7 @@ impl App {
     /// 点了提交视图分支一组的第 `i` 行（[`App::sidebar_branch_rows`] 的下标）：组、目录收起或
     /// 展开，分支、提交展开或收起，文件打开差异。切换分支在右键菜单里。
     pub(in crate::app) fn press_sidebar_branch_row(&mut self, i: usize) {
-        let Some(row) = self.sidebar_branch_rows().into_iter().nth(i) else {
+        let Some(row) = self.sidebar_branch_rows().get(i).cloned() else {
             return;
         };
         match row {
@@ -287,6 +287,7 @@ impl App {
         if !self.git.branch_folders.remove(&key) {
             self.git.branch_folders.insert(key);
         }
+        self.git.refs_version += 1;
     }
 
     /// 打开分支 `branch` 下第 `commit` 个提交改动的第 `file` 个文件的差异，与详情里点文件相同。

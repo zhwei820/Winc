@@ -245,6 +245,7 @@ fn a_deleted_repository_leaves_the_list() {
         rescan: false,
         git: false,
         repository: false,
+        git_config: false,
     });
     let names: Vec<String> = (0..app.git.repositories.len())
         .map(|i| app.git_repository_name(i))
