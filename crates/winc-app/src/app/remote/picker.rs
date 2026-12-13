@@ -381,6 +381,11 @@ impl App {
     #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     pub(in crate::app) fn browse_local_folders(&mut self, kind: Pick) {
         let home = (std::env::var_os("HOME")).and_then(|home| home.into_string().ok());
+        // Android 的 `HOME` 是应用的私有目录，用户的文件在共享存储（`/sdcard`）里。
+        #[cfg(target_os = "android")]
+        let home = (crate::android::shared_storage())
+            .and_then(|root| root.into_os_string().into_string().ok())
+            .or(home);
         let home = home.unwrap_or_default();
         let start = match &kind {
             Pick::FolderOf(dir) => dir.to_str().unwrap_or(&home),

@@ -131,6 +131,22 @@ impl QuestionView {
         }
     }
 
+    /// 返回「另存为」对话框的内容：一个输入完整路径的输入框。
+    pub(super) fn save_as_path() -> Self {
+        Self {
+            title: t!("cmd-save-as").trim_end_matches('…').to_owned(),
+            message: None,
+            message_lines: 0,
+            values: Vec::new(),
+            inputs: vec![QuestionInput {
+                label: t!("workspace-save-as-path-label"),
+                placeholder: t!("workspace-save-as-path-placeholder"),
+            }],
+            confirm: t!("cmd-save"),
+            remember: "",
+        }
+    }
+
     /// 返回「按路径筛选」对话框的内容：一个输入框。
     pub(super) fn log_path() -> Self {
         Self {

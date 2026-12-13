@@ -1,6 +1,12 @@
 package si.winc;
 
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
 import android.view.View;
 
 import androidx.core.graphics.Insets;
@@ -29,5 +35,29 @@ public class WincActivity extends GameActivity {
             view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
             return insets;
         });
+        askForAllFilesAccess();
+    }
+
+    /**
+     * 第一次启动时还没有「所有文件访问」权限：打开系统的授权页。只问一次，拒绝后可在系统设置中
+     * 打开；没有权限时 winc 只能读写应用的私有目录。
+     */
+    private void askForAllFilesAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                || Environment.isExternalStorageManager()) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences("winc", MODE_PRIVATE);
+        if (prefs.getBoolean("asked_all_files_access", false)) {
+            return;
+        }
+        prefs.edit().putBoolean("asked_all_files_access", true).apply();
+        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException e) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+        }
     }
 }

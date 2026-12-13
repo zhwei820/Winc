@@ -571,3 +571,5 @@ workspace-file-rename-title = 重命名文件
 workspace-file-rename-label = 文件名
 workspace-file-rename-placeholder = 新的文件名
 workspace-file-rename-button = 重命名
+workspace-save-as-path-label = 保存到
+workspace-save-as-path-placeholder = 文件的完整路径

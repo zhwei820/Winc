@@ -253,3 +253,19 @@ pub(crate) fn system_theme_change() -> Option<winit::window::Theme> {
     *last = Some(theme);
     changed.then_some(theme)
 }
+
+/// 共享存储的根目录（`/sdcard`）；没有「所有文件访问」权限、读不了时为 `None`。
+pub(crate) fn shared_storage() -> Option<std::path::PathBuf> {
+    let root = std::path::PathBuf::from("/storage/emulated/0");
+    std::fs::read_dir(&root).is_ok().then_some(root)
+}
+
+/// 另存为的默认目录：共享存储的 `Documents`，没有时为共享存储的根目录；都读不了时为应用的
+/// 私有目录（`HOME`）。
+pub(crate) fn documents_dir() -> std::path::PathBuf {
+    let home = || std::env::var_os("HOME").map_or_else(|| "/".into(), std::path::PathBuf::from);
+    shared_storage().map_or_else(home, |root| {
+        let documents = root.join("Documents");
+        if documents.is_dir() { documents } else { root }
+    })
+}

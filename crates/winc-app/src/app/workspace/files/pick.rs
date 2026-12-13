@@ -460,12 +460,15 @@ impl App {
             });
         }
 
-        // 没有系统的文件面板：选目录用应用内的目录面板，文件从打开的目录中选。
+        // 没有系统的文件面板：选目录用应用内的目录面板，另存为输入完整路径，打开文件从打开的
+        // 目录中选。
         #[cfg(target_os = "android")]
         {
-            let _ = (name, dir, proxy);
+            let _ = proxy;
             if kind.chooses_folder() {
                 self.browse_local_folders(kind);
+            } else if let Pick::SaveAs(id) = kind {
+                self.ask_save_as_path(id, &name, dir);
             } else {
                 self.on_picked(kind, None);
                 self.flash(t!("workspace-open-folder-first"));
@@ -477,6 +480,22 @@ impl App {
             let _ = (kind, name, dir, proxy);
             self.flash(t!("workspace-drop-to-open"));
         }
+    }
+
+    /// 另存为的对话框：输入框中是 `dir`（没有时为共享存储的文稿目录）下的 `name`，选中文件名
+    /// 中扩展名之前的部分。
+    #[cfg(target_os = "android")]
+    fn ask_save_as_path(&mut self, id: DocumentId, name: &str, dir: Option<PathBuf>) {
+        let dir = dir.unwrap_or_else(crate::android::documents_dir);
+        let path = dir.join(name).to_string_lossy().into_owned();
+        let start = path.len() - name.len();
+        let stem = name.rfind('.').filter(|&dot| dot > 0).unwrap_or(name.len());
+        let mut field = TextField::default();
+        field.set_text(&path);
+        field.set_caret(start, false);
+        field.set_caret(start + stem, true);
+        let kind = crate::app::git::form::FormKind::SaveAsPath(id);
+        self.show_form_dialog(kind, field, crate::layout::DialogPart::Branch);
     }
 
     /// 系统面板无法打开时，使用应用内的目录面板。其他选择按取消处理，并说明原因。

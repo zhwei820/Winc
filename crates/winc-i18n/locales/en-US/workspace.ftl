@@ -674,3 +674,5 @@ workspace-file-rename-title = Rename File
 workspace-file-rename-label = File name
 workspace-file-rename-placeholder = New file name
 workspace-file-rename-button = Rename
+workspace-save-as-path-label = Save to
+workspace-save-as-path-placeholder = Full path of the file

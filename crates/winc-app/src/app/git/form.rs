@@ -59,6 +59,9 @@ pub(crate) enum FormKind {
     RenameGroup(PathBuf),
     /// 给标签对应的磁盘文件改名：输入新的文件名。
     RenameFile(PathBuf),
+    /// 另存为：输入完整路径。只用于没有系统保存面板的 Android。
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    SaveAsPath(winc_editor::DocumentId),
     /// 交互式变基。
     Rebase(Box<RebaseForm>),
     /// 连接远端主机：主机、端口，见 [`crate::app::remote`]。
@@ -128,6 +131,7 @@ impl FormKind {
             FormKind::AddRepository => Some(QuestionView::add_repository()),
             FormKind::RenameGroup(_) => Some(QuestionView::rename_group()),
             FormKind::RenameFile(_) => Some(QuestionView::rename_file()),
+            FormKind::SaveAsPath(_) => Some(QuestionView::save_as_path()),
             FormKind::Worktree
             | FormKind::Branch { .. }
             | FormKind::Clone(_)
@@ -563,6 +567,15 @@ impl App {
                 base_enabled: false,
                 dir: None,
             },
+            FormKind::SaveAsPath(_) => FormPlan {
+                problem: None,
+                problem_in: None,
+                confirm: t!("cmd-save"),
+                enabled: !dialog.name.text().trim().is_empty(),
+                base: String::new(),
+                base_enabled: false,
+                dir: None,
+            },
             FormKind::RenameFile(_) => FormPlan {
                 problem: None,
                 problem_in: None,
@@ -806,6 +819,12 @@ impl App {
             self.submit_rename_file(path, name);
             return;
         }
+        if let FormKind::SaveAsPath(id) = &dialog.kind {
+            let (id, path) = (*id, PathBuf::from(dialog.name.text().trim()));
+            self.close_form_dialog();
+            self.on_picked(crate::app::workspace::files::Pick::SaveAs(id), Some(path));
+            return;
+        }
         if matches!(dialog.kind, FormKind::AddRepository) {
             let path = self.repository_input_path(dialog.name.text());
             self.close_form_dialog();
@@ -852,6 +871,7 @@ impl App {
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup(_)
             | FormKind::RenameFile(_)
+            | FormKind::SaveAsPath(_)
             | FormKind::LogPath
             | FormKind::AddRepository => {}
             FormKind::Clone(_) => self.submit_clone(),
