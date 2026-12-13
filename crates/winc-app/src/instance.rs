@@ -92,7 +92,7 @@ impl LaunchTokens {
     /// 读出环境变量中的激活令牌，并从本进程的环境中移除，子进程不再继承已使用的令牌。
     ///
     /// 须在启动其他线程之前调用：移除环境变量时不能有其他线程读取环境。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     #[allow(unsafe_code)] // `std::env::remove_var`
     pub fn take() -> LaunchTokens {
         let read = |name| std::env::var(name).ok().filter(|token| valid_token(token));
@@ -109,7 +109,7 @@ impl LaunchTokens {
     }
 
     /// 本平台没有激活令牌，返回空的结果。
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
     pub fn take() -> LaunchTokens {
         LaunchTokens::default()
     }

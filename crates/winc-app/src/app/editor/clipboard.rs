@@ -9,6 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use winc_preview::image::Pixels;
 
+#[cfg(target_os = "android")]
+use crate::android::arboard;
+
 // 位图转 RGBA 只有 Windows 的剪贴板用，其他平台上只在测试中编译。
 #[cfg(any(windows, test))]
 mod dib;

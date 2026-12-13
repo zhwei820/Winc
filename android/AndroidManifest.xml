@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 版本号由 android/build.sh 在打包时填入。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="si.winc">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <!-- 没有 Java 代码：界面由 NativeActivity 加载 libwinc.so。libwinc.so 不压缩、按页对齐，
+         直接从安装包映射，不解压出来。 -->
+    <application
+        android:label="Winc"
+        android:hasCode="false"
+        android:extractNativeLibs="false">
+        <!-- 旋转、键盘、深浅色等变化时不重建 Activity，由 winit 交给 winc 重新布局。 -->
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <meta-data android:name="android.app.lib_name" android:value="winc" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

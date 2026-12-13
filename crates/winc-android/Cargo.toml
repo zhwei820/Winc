@@ -1,0 +1,22 @@
+[package]
+name = "winc-android"
+description = "winc 的 Android 入口：系统加载的动态库，程序的实现在 winc-app 中。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+# NativeActivity 按 AndroidManifest.xml 中的 `android.app.lib_name` 加载 `libwinc.so`。
+[lib]
+name = "winc"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+winc-app.workspace = true
+winit.workspace = true
+libc.workspace = true
+
+[lints]
+workspace = true

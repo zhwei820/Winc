@@ -296,7 +296,7 @@ pub fn write(copy: &Path, target: &Path, owner: Owner) -> io::Result<()> {
 /// 以 AppImage 运行时是 AppImage 文件：程序本身在只有当前用户能访问的挂载目录里，管理员身份
 /// 的进程打不开它。
 fn helper_program() -> io::Result<PathBuf> {
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     if let Some(appimage) = crate::shell_command::current_appimage() {
         return Ok(appimage);
     }
@@ -428,7 +428,7 @@ fn run_as_admin(exe: &Path, args: &[OsString], _: Owner, name: &str) -> Result<(
 }
 
 /// 以管理员身份运行 `exe` 并等它结束（经 `pkexec` 由桌面环境的 polkit 授权代理询问）。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn run_as_admin(exe: &Path, args: &[OsString], _: Owner, _: &str) -> Result<(), Refusal> {
     /// `pkexec` 的退出码：用户关掉了授权对话框。
     const DISMISSED: i32 = 126;
@@ -457,7 +457,7 @@ fn run_as_admin(exe: &Path, args: &[OsString], _: Owner, _: &str) -> Result<(), 
 }
 
 /// 其他系统上没有以管理员身份运行的办法。
-#[cfg(not(any(unix, windows)))]
+#[cfg(any(target_os = "android", not(any(unix, windows))))]
 fn run_as_admin(_: &Path, _: &[OsString], _: Owner, _: &str) -> Result<(), Refusal> {
     Err(Refusal::Failed(String::new()))
 }

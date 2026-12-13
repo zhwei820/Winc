@@ -494,7 +494,7 @@ impl App {
         let Some(key) = self.link.shared.window_with(folder, self.link.key) else {
             return false;
         };
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         if let Some(window) = (self.window.handle.clone()).filter(|w| crate::wayland::is_wayland(w))
         {
             use winit::platform::startup_notify::WindowExtStartupNotify;
@@ -515,7 +515,7 @@ impl App {
     }
 
     /// 合成器发来了编号为 `serial` 的激活令牌 `token`：是为切换窗口申请的，就凭它切过去。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn activation_token_done(
         &mut self,
         serial: winit::event_loop::AsyncRequestSerial,

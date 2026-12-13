@@ -12,6 +12,9 @@ use std::time::Instant;
 
 use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{Key, KeyLocation, NamedKey, PhysicalKey};
+#[cfg(target_os = "android")]
+use crate::android::KeyEventExtModifierSupplement;
+#[cfg(not(target_os = "android"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use winc_core::Selection;

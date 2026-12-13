@@ -38,7 +38,7 @@ fn program() -> std::io::Result<PathBuf> {
     if let Some(bundle) = crate::macos::install::bundle_path() {
         return Ok(bundle);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     if let Some(appimage) = crate::shell_command::current_appimage() {
         return Ok(appimage);
     }

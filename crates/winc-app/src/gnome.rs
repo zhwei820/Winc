@@ -44,10 +44,10 @@ fn layout_of(text: &str) -> Option<WindowControls> {
     Some(layout)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod portal;
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 pub(crate) use portal::{current, watch};
 
 #[cfg(test)]

@@ -61,7 +61,7 @@ impl App {
     pub(in crate::app) fn apply_theme(&mut self, choice: ThemeChoice) {
         self.theme_choice = choice;
         // 系统菜单、提示框和面板按窗口外观显示深浅。
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
         if let Some(window) = &self.window.handle {
             window.set_theme(forced_theme(&choice));
             #[cfg(target_os = "macos")]
@@ -78,14 +78,14 @@ impl App {
     }
 
     /// 系统当前的外观，取不到时为深色；还没有窗口时返回 `None`。
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
     pub(in crate::app) fn system_theme(&self) -> Option<Theme> {
         let window = self.window.handle.as_ref()?;
         Some(window.theme().unwrap_or(Theme::Dark))
     }
 
     /// 门户报告的系统外观（见 `crate::color_scheme`），取不到时为深色。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn system_theme(&self) -> Option<Theme> {
         Some(crate::color_scheme::current().unwrap_or(Theme::Dark))
     }
@@ -127,7 +127,7 @@ impl App {
     fn set_theme_palette(&mut self, palette: Arc<Palette>) {
         self.palette = palette;
         // 系统标题栏的深浅。
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         if let Some(window) = &self.window.handle {
             let theme = if self.palette.dark {
                 Theme::Dark

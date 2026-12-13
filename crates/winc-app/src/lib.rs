@@ -8,11 +8,13 @@
 // 测试直接在本机的临时目录中准备和检查文件。
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
+#[cfg(target_os = "android")]
+mod android;
 mod app;
 mod askpass;
 mod bench;
 mod cli;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod color_scheme;
 mod crash;
 mod credentials;
@@ -20,7 +22,7 @@ mod elevated;
 mod field;
 mod frame_log;
 // 桌面的窗口按钮排布只在 Linux 上读取；解析部分在测试中也编译，各平台都能测。
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
+#[cfg(any(all(unix, not(any(target_os = "macos", target_os = "android"))), test))]
 mod gnome;
 mod icons;
 mod instance;
@@ -30,7 +32,7 @@ mod large_alloc;
 mod layout;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod portal;
 #[cfg(any(windows, target_os = "macos", test))]
 mod recents;
@@ -40,18 +42,18 @@ mod shell_command;
 mod shell_integration;
 mod system;
 mod theme;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod trash;
 #[cfg(not(target_os = "macos"))]
 mod updates;
 mod view;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod wayland;
 mod web;
 mod winc;
 #[cfg(windows)]
 mod windows;
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod x11;
 
 /// 大块内存释放后立即归还给系统。
@@ -74,6 +76,29 @@ use winc::{Envelope, Winc};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 winc、参数有误）直接返回或退出进程。
 pub fn run() {
+    run_with(launch_args());
+}
+
+/// 在 Android 上运行 winc：`app` 是系统交给 `android_main` 的应用句柄，事件循环接在它上面。
+#[cfg(target_os = "android")]
+pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
+    android::set_app(app);
+    run_with(launch_args());
+}
+
+/// 命令行参数，不含程序名。
+///
+/// Android 上应用不是从命令行启动的，`args_os` 读到的是宿主进程的参数：不读，只要求不把打开
+/// 请求交给其他进程。
+fn launch_args() -> Vec<std::ffi::OsString> {
+    if cfg!(target_os = "android") {
+        vec!["--new-instance".into()]
+    } else {
+        std::env::args_os().skip(1).collect()
+    }
+}
+
+fn run_with(launch_args: Vec<std::ffi::OsString>) {
     // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
     if let Some(code) = askpass::helper() {
         std::process::exit(code);
@@ -104,7 +129,7 @@ pub fn run() {
     // 环境变量选择语言。
     winc_i18n::set_locale(winc_i18n::Locale::terminal());
     // `winc plugin` 子命令同样不需要窗口，结果输出后以子命令的退出码结束进程。
-    if let Some(command) = cli::plugin::parse(std::env::args_os().skip(1)) {
+    if let Some(command) = cli::plugin::parse(launch_args.iter().cloned()) {
         let code = match command {
             Ok(command) => {
                 let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
@@ -117,7 +142,7 @@ pub fn run() {
         };
         std::process::exit(code);
     }
-    let args = match cli::parse(std::env::args_os().skip(1)) {
+    let args = match cli::parse(launch_args) {
         Ok(args) if args.help => {
             println!("{}", cli::usage());
             return;
@@ -317,6 +342,12 @@ pub fn run() {
             .with_default_menu(false);
     }
 
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        builder.with_android_app(android::app());
+    }
+
     let event_loop = match builder.build() {
         Ok(event_loop) => event_loop,
         Err(e) => {
@@ -329,7 +360,7 @@ pub fn run() {
     };
 
     // X11、Wayland 上经门户读取系统的外观，在建窗口之前开始。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
         let proxy = event_loop.create_proxy();
         color_scheme::watch(move |theme| {
@@ -341,7 +372,7 @@ pub fn run() {
     }
 
     // Linux 上经门户读取桌面的窗口按钮排布（GNOME 的 `button-layout`），同样在建窗口之前开始。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
         let proxy = event_loop.create_proxy();
         gnome::watch(move |controls| {
@@ -629,14 +660,14 @@ fn hand_over(
 }
 
 /// 事件循环是否使用 Wayland。
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn is_wayland<T>(event_loop: &EventLoop<T>) -> bool {
     use winit::platform::wayland::EventLoopExtWayland;
     event_loop.is_wayland()
 }
 
 /// 事件循环是否使用 Wayland；本平台始终为否。
-#[cfg(not(all(unix, not(target_os = "macos"))))]
+#[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
 fn is_wayland<T>(_event_loop: &EventLoop<T>) -> bool {
     false
 }

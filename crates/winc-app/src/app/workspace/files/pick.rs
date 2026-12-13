@@ -215,7 +215,7 @@ impl App {
             }
         }
 
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         {
             use crate::portal::Choose;
             let ext_owned: Vec<String> = match &kind {
@@ -460,6 +460,18 @@ impl App {
             });
         }
 
+        // 没有系统的文件面板：选目录用应用内的目录面板，文件从打开的目录中选。
+        #[cfg(target_os = "android")]
+        {
+            let _ = (name, dir, proxy);
+            if kind.chooses_folder() {
+                self.browse_local_folders(kind);
+            } else {
+                self.on_picked(kind, None);
+                self.flash(t!("workspace-open-folder-first"));
+            }
+        }
+
         #[cfg(not(any(unix, windows)))]
         {
             let _ = (kind, name, dir, proxy);
@@ -469,7 +481,7 @@ impl App {
 
     /// 系统面板无法打开时，使用应用内的目录面板。其他选择按取消处理，并说明原因。
     /// 没有桌面门户时给出替代方法。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn pick_failed(&mut self, kind: Pick, error: Option<&str>) {
         // 选目录时系统的面板不可用：在应用内的面板中选（见 `App::browse_local_folders`）。
         if error.is_none() && kind.chooses_folder() {

@@ -607,6 +607,7 @@ workspace-move-saving-many = { $count ->
        *[other] { $count } files are still saving and weren’t moved to the new window
     }
 workspace-drop-to-open = Drag a file or folder into the window to open it
+workspace-open-folder-first = Open a folder first, then open files from its file tree
 workspace-picker-unavailable = No file chooser is available. Install xdg-desktop-portal with a backend for your desktop, such as xdg-desktop-portal-gtk, or drag files into the window to open them
 workspace-picker-failed = Couldn’t open the file chooser: { $error }
 workspace-open-folder-failed = Couldn’t open folder “{ $name }”: { $error }

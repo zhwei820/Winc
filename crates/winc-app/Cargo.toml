@@ -26,7 +26,6 @@ winc-i18n.workspace = true
 winc-version.workspace = true
 winit.workspace = true
 ropey.workspace = true
-arboard.workspace = true
 notify.workspace = true
 unicode-segmentation.workspace = true
 roxmltree.workspace = true
@@ -39,6 +38,10 @@ sha2 = { version = "0.10", default-features = false }
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+# arboard 不支持 Android。
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 # 打开、保存面板的完成回调是 Objective-C block。
@@ -50,7 +53,7 @@ security-framework = { version = "2.11", default-features = false }
 # 其他 Unix 平台：选择文件的面板通过 XDG 桌面门户（D-Bus），见 portal.rs。
 # Wayland 上凭激活令牌把已有窗口切到前台（xdg-activation，见 wayland.rs），接入 winit 的
 # Wayland 连接；这三个库和所需特性都已由 winit 引入，不增加依赖。
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
@@ -116,8 +119,10 @@ windows-sys = { workspace = true, features = [
 # 应用内更新（以 AppImage 运行或由安装包安装时，见 updates.rs）：核对更新包的 Ed25519 签名（与
 # macOS 的 Sparkle 同一把密钥），读 appcast。网络请求交给系统的 curl、wget，不带 TLS 实现。
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-arboard = { workspace = true, features = ["image-data"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+
+[target.'cfg(not(any(target_os = "macos", target_os = "android")))'.dependencies]
+arboard = { workspace = true, features = ["image-data"] }
 
 [dev-dependencies]
 winc-backend = { workspace = true, features = ["test-support"] }
