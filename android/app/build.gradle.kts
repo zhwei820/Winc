@@ -35,4 +35,6 @@ dependencies {
     // 版本须与 android-activity（经 winit 引入）内置的 C 胶水层一致，见其 README。
     implementation("androidx.games:games-activity:4.4.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // 依赖里同时有 kotlin-stdlib 1.8 和旧的 kotlin-stdlib-jdk7/jdk8 1.6，类重复：按 BOM 对齐版本。
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
 }

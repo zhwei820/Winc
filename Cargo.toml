@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
+exclude = ["vendor"]
 default-members = ["crates/winc"]
 
 [workspace.package]
@@ -86,6 +87,11 @@ fluent-bundle = "0.16"
 unic-langid = "0.9"
 # 读取系统的首选语言，界面语言为「跟随系统」时使用。
 sys-locale = "0.3"
+
+# Android 上要用 GameActivity 才有输入法连接；crates.io 上的 cpui-render 0.3.0 固定启用 NativeActivity。
+# 这份副本只改了 winit 的 Android feature，cpui-render 发版后去掉。
+[patch.crates-io]
+cpui-render = { path = "vendor/cpui-render" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
