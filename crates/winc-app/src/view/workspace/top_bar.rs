@@ -143,7 +143,7 @@ fn tab_labels(app: &App, frame: &mut Frame<'_>) -> Vec<TabLabel> {
 
     docs.iter()
         .enumerate()
-        .map(|(index, _)| {
+        .map(|(index, doc)| {
             let name: &str = &names[index];
             let folder = (counts[name] > 1)
                 .then(|| tab_folder(docs, index))
@@ -153,7 +153,11 @@ fn tab_labels(app: &App, frame: &mut Frame<'_>) -> Vec<TabLabel> {
                     (folder, width)
                 });
 
-            let name_width = frame.measure(Font::ui(app.fonts.ui), name);
+            let mut name_width = frame.measure(Font::ui(app.fonts.ui), name);
+            if let Some((_, field)) = app.tabs.rename.as_ref().filter(|(id, _)| *id == doc.id) {
+                let edit_w = frame.measure(Font::ui(app.fonts.ui), field.text()) + 16.0;
+                name_width = name_width.max(edit_w).max(96.0);
+            }
             let locked = app
                 .tabs
                 .width_lock
@@ -378,6 +382,9 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
         });
     }
 
+    let mut rename = app.tabs.rename.take();
+    let mut rename_rect = None;
+    let mut rename_caret = None;
     for (index, (doc, label)) in app.editor.tabs().iter().zip(&labels).enumerate() {
         let slot = x;
         x += label.width + TAB_GAP;
@@ -413,18 +420,47 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
             let clip = Rect::new(tab.x, view.y, tab.w, view.h).intersect(view);
             let full = Rect::new(tab.x, tab.y, tab.w / g.max(0.01), tab.h);
             frame.with_opacity(reveal(g), |frame| {
-                let mut hit = draw_tab(app, frame, index, full, label, clip);
+                let mut hit = draw_tab(
+                    app,
+                    frame,
+                    index,
+                    full,
+                    label,
+                    clip,
+                    (&mut rename, &mut rename_rect, &mut rename_caret),
+                );
                 hit.tab = tab;
                 hits.push(hit);
             });
             continue;
         }
-        hits.push(draw_tab(app, frame, index, tab, label, view));
+        hits.push(draw_tab(
+            app,
+            frame,
+            index,
+            tab,
+            label,
+            view,
+            (&mut rename, &mut rename_rect, &mut rename_caret),
+        ));
     }
 
     if let Some((index, left)) = lifted {
         let tab = Rect::new(left, top, labels[index].width, TAB_HEIGHT);
-        hits.push(draw_tab(app, frame, index, tab, &labels[index], view));
+        hits.push(draw_tab(
+            app,
+            frame,
+            index,
+            tab,
+            &labels[index],
+            view,
+            (&mut rename, &mut rename_rect, &mut rename_caret),
+        ));
+    }
+    app.tabs.rename = rename;
+    app.tabs.rename_rect = rename_rect;
+    if rename_caret.is_some() {
+        app.ime.cursor = rename_caret;
     }
 
     let fade_h = Rect::new(view.x, top, TAB_FADE, TAB_HEIGHT);
@@ -432,13 +468,13 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
     // 渐隐的强度随离两端的距离在 `TAB_FADE` 内线性变化，滚到两端附近时不突然出现或消失。
     let left = (scroll / TAB_FADE).min(1.0);
     if left > 0.0 {
-        frame.with_opacity(left, |frame| fade(frame, fade_h, p.editor_bg, true));
+        frame.with_opacity(left, |frame| fade(app, frame, fade_h, p.editor_bg, true));
     }
 
     let rest = ((app.tabs.max_scroll() - scroll) / TAB_FADE).min(1.0);
     if rest > 0.0 {
         let right = Rect::new(view.right() - TAB_FADE, top, TAB_FADE, TAB_HEIGHT);
-        frame.with_opacity(rest, |frame| fade(frame, right, p.editor_bg, false));
+        frame.with_opacity(rest, |frame| fade(app, frame, right, p.editor_bg, false));
     }
 
     draw_button(
@@ -607,6 +643,11 @@ fn draw_tab(
     tab: Rect,
     label: &TabLabel,
     view: Rect,
+    (rename, rename_rect, rename_caret): (
+        &mut Option<(winc_editor::DocumentId, TextField)>,
+        &mut Option<Rect>,
+        &mut Option<Rect>,
+    ),
 ) -> TabHit {
     let p = &*app.palette;
     let doc = &app.editor.documents[index];
@@ -647,27 +688,35 @@ fn draw_tab(
     } else {
         p.text_muted
     };
-    let color = file_name_color(app, doc, plain);
-    // 预览标签（见 `App::preview_index`）的名称倾斜，与普通标签区分。
-    let cx = if app.preview_index() == Some(index) {
-        ui_text_italic(frame, app, cx, tab, &label.name, color, view)
-    } else {
-        ui_text(frame, app, cx, tab, &label.name, color, view)
-    };
-
-    if let Some(folder) = &label.folder {
-        ui_text_small(
-            frame,
-            app,
-            cx + TAB_FOLDER_GAP,
-            tab,
-            folder,
-            p.text_dim,
-            view,
-        );
-    }
-
     let close = tab_close(tab);
+    if let Some((_, field)) = rename.as_mut().filter(|(id, _)| *id == doc.id) {
+        let field_rect = Rect::new(cx, tab.y + 2.0, (close.x - 4.0 - cx).max(0.0), tab.h - 4.0);
+        *rename_rect = Some(field_rect.intersect(view));
+        let focused = app.focus == crate::app::Focus::TabRename;
+        *rename_caret = frame.within(view, |frame| {
+            draw_bar_field(app, frame, field_rect, field, "", focused)
+        });
+    } else {
+        let color = file_name_color(app, doc, plain);
+        // 预览标签（见 `App::preview_index`）的名称倾斜，与普通标签区分。
+        let cx = if app.preview_index() == Some(index) {
+            ui_text_italic(frame, app, cx, tab, &label.name, color, view)
+        } else {
+            ui_text(frame, app, cx, tab, &label.name, color, view)
+        };
+
+        if let Some(folder) = &label.folder {
+            ui_text_small(
+                frame,
+                app,
+                cx + TAB_FOLDER_GAP,
+                tab,
+                folder,
+                p.text_dim,
+                view,
+            );
+        }
+    }
     if doc.is_dirty() && !hovered {
         let dot = Rect::new(close.x + 5.0, close.y + 5.0, 6.0, 6.0);
         frame.rect_clipped(dot, 3.0, p.modified_dot, view);

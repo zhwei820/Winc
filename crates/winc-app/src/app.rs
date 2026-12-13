@@ -580,6 +580,8 @@ pub enum Focus {
     Dialog,
     /// 插件运行时输入对话框。
     PluginInput,
+    /// 文件标签页上的内联重命名输入框。
+    TabRename,
 }
 
 impl Focus {
@@ -773,6 +775,11 @@ enum Drag {
     },
     /// 拖动日志列表里作者一列的左边缘：按下时的横坐标、作者一列当时的宽度。
     LogColumn {
+        start_x: f32,
+        start_width: f32,
+    },
+    /// 拖动日志列表里独立分支列的左边缘：按下时的横坐标、独立分支列当时的宽度。
+    LogRefsColumn {
         start_x: f32,
         start_width: f32,
     },
@@ -1204,6 +1211,11 @@ impl App {
         } else {
             self.pointer.modifiers.control_key()
         }
+    }
+
+    /// 是否按住了「临时在新窗口打开」的修饰键（`⌘`/`Ctrl` 或 `⌥`/`Alt`）。
+    pub(crate) fn new_window_held(&self) -> bool {
+        self.command_held() || self.pointer.modifiers.alt_key()
     }
 
     /// 设置悬停目标。

@@ -188,6 +188,8 @@ impl App {
                 context_menu: None,
                 menu_button: None,
                 tooltip: Default::default(),
+                color_picker: None,
+                swatch_hits: Default::default(),
             },
             text_content_w: 0.0,
             preview_tab: None,

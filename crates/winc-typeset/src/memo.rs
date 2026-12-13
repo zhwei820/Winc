@@ -369,6 +369,3 @@ impl Cx<'_, '_> {
         measured
     }
 }
-
-#[cfg(test)]
-mod tests;

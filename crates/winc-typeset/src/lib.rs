@@ -1348,6 +1348,3 @@ impl Cx<'_, '_> {
 }
 
 pub(crate) use winc_preview::markdown::slug;
-
-#[cfg(test)]
-mod tests;

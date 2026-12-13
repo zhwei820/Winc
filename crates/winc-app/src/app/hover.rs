@@ -224,6 +224,7 @@ impl Hover {
                         | PanelButton::Tool(_)
                         | PanelButton::Details
                         | PanelButton::Expand
+                        | PanelButton::History
                         | PanelButton::Case
                         | PanelButton::Word
                         | PanelButton::Regex
@@ -252,7 +253,8 @@ impl Hover {
                         | git::log::LogTarget::DetailsToggle
                         | git::log::LogTarget::FilesFoldAll
                         | git::log::LogTarget::Avatar(_)
-                        | git::log::LogTarget::Refs(_)
+                        | git::log::LogTarget::RefBadge(..)
+                        | git::log::LogTarget::RefsMore(_)
                         | git::log::LogTarget::CopyRef(_)
                         | git::log::LogTarget::Row(_)
                         | git::log::LogTarget::File(_)

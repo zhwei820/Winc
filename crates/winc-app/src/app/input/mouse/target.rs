@@ -238,6 +238,7 @@ impl App {
                 | Target::Log(crate::app::git::log::LogTarget::Divider)
                 | Target::Log(crate::app::git::log::LogTarget::BranchesEdge)
                 | Target::Log(crate::app::git::log::LogTarget::AuthorEdge)
+                | Target::Log(crate::app::git::log::LogTarget::RefsEdge)
                 | Target::Diff(crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split)
         )
     }
@@ -640,6 +641,9 @@ impl App {
             return Target::TerminalHeader(crate::app::terminal::HeaderHit::Tab(
                 self.terminal.active,
             ));
+        }
+        if self.field_at(x, y) == Some(Focus::TabRename) {
+            return Target::Prompt;
         }
         if let Some((index, on_close)) = self.tab_at(x, y) {
             return Target::Tab(index, on_close);

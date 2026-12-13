@@ -13,10 +13,13 @@ impl Action {
             | GoToLine
             | GoToDefinition
             | GoToImplementation
+            | GoToDeclaration
+            | GoToTypeDefinition
             | OpenLink
             | FindReferences
             | GoBack
             | GoForward
+            | JumpHistory
             | Settings
             | ExportSettings
             | ImportSettings
@@ -449,6 +452,8 @@ impl Action {
             | Action::EditSnippets
             | Action::EditProjectSnippets => Some(Module::Plugins),
             Action::GoToImplementation
+            | Action::GoToDeclaration
+            | Action::GoToTypeDefinition
             | Action::LspStart
             | Action::LspStop
             | Action::LspRestart

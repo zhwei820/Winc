@@ -57,8 +57,6 @@ pub(crate) enum FormKind {
     AddRepository,
     /// 为指定的最近目录或项目设置别名。
     RenameGroup(PathBuf),
-    /// 给标签对应的磁盘文件改名：输入新的文件名。
-    RenameFile(PathBuf),
     /// 另存为：输入完整路径。只用于没有系统保存面板的 Android。
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     SaveAsPath(winc_editor::DocumentId),
@@ -130,7 +128,6 @@ impl FormKind {
             FormKind::LogPath => Some(QuestionView::log_path()),
             FormKind::AddRepository => Some(QuestionView::add_repository()),
             FormKind::RenameGroup(_) => Some(QuestionView::rename_group()),
-            FormKind::RenameFile(_) => Some(QuestionView::rename_file()),
             FormKind::SaveAsPath(_) => Some(QuestionView::save_as_path()),
             FormKind::Worktree
             | FormKind::Branch { .. }
@@ -576,15 +573,6 @@ impl App {
                 base_enabled: false,
                 dir: None,
             },
-            FormKind::RenameFile(_) => FormPlan {
-                problem: None,
-                problem_in: None,
-                confirm: t!("workspace-file-rename-button"),
-                enabled: !dialog.name.text().trim().is_empty(),
-                base: String::new(),
-                base_enabled: false,
-                dir: None,
-            },
             FormKind::AddRepository => FormPlan {
                 problem: None,
                 problem_in: None,
@@ -683,13 +671,7 @@ impl App {
     fn worktree_plan(&self, dialog: &FormDialog) -> FormPlan {
         let name = dialog.name.text().trim();
         let base = self.base_label(dialog.base.as_deref());
-        let dir = |local: &str| {
-            let local = if local.is_empty() { "…" } else { local };
-            match &dialog.folder {
-                Some(folder) => Some(unique_dir(folder, local)),
-                None => self.new_worktree_dir(local),
-            }
-        };
+        let dir = |local: &str| self.preview_worktree_dir(dialog.folder.as_deref(), local);
         let plan = |problem: Option<String>| FormPlan {
             enabled: problem.is_none(),
             problem,
@@ -814,11 +796,6 @@ impl App {
             self.rename_recent(folder, name);
             return;
         }
-        if let FormKind::RenameFile(path) = &dialog.kind {
-            let (path, name) = (path.clone(), dialog.name.text().to_owned());
-            self.submit_rename_file(path, name);
-            return;
-        }
         if let FormKind::SaveAsPath(id) = &dialog.kind {
             let (id, path) = (*id, PathBuf::from(dialog.name.text().trim()));
             self.close_form_dialog();
@@ -870,7 +847,6 @@ impl App {
             | FormKind::GoToRevision
             | FormKind::CompareRevision { .. }
             | FormKind::RenameGroup(_)
-            | FormKind::RenameFile(_)
             | FormKind::SaveAsPath(_)
             | FormKind::LogPath
             | FormKind::AddRepository => {}

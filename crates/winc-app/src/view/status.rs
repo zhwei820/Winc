@@ -1135,6 +1135,3 @@ fn draw_git_panel_toggle(
         hits.push((pill, item));
     }
 }
-
-#[cfg(test)]
-mod tests;

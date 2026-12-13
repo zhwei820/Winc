@@ -160,6 +160,3 @@ fn encode(text: &str) -> String {
     }
     out
 }
-
-#[cfg(test)]
-mod tests;

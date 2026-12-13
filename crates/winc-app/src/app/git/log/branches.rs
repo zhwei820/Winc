@@ -6,10 +6,13 @@ use super::*;
 pub(crate) use crate::app::git::branch::picker::BranchRow;
 use crate::app::git::branch::picker::{BranchList, branch_rows, locals_key, without_recent};
 
+/// 分支面板行缓存：（`GitState::refs_version`，查询词，共享的排好各行）。
+pub(super) type BranchRowsCache = Option<(u64, Vec<char>, Rc<[BranchRow]>)>;
+
 /// 日志里一个列表（分支面板、改动的文件）展开、收起一行时的一帧（与提交视图里组、目录的动画
 /// 相同）。
 #[derive(Debug, Clone)]
-pub(crate) struct PanelFold<R = Vec<BranchRow>> {
+pub(crate) struct PanelFold<R = Rc<[BranchRow]>> {
     /// 动画期间画的各行：展开时是展开以后的，收起时是收起之前的。
     pub rows: R,
     /// 展开、收起的那一行在 `rows` 里的下标。
@@ -34,22 +37,6 @@ impl<R> PanelFold<R> {
         (1.0 - self.reveal()) * self.count as f32 * BRANCH_ROW
     }
 }
-
-/// 分支各行的缓存：排它们用的分支、最近的分支、收起的组和目录、标签、搜索（`needle` 处理过），
-/// 以及排好的各行。
-#[allow(clippy::type_complexity, reason = "缓存键就是这几项，单独起名反而难懂")]
-pub(crate) type RowsCache = std::cell::RefCell<
-    Option<(
-        (
-            Vec<winc_editor::git::Branch>,
-            Vec<String>,
-            HashSet<(bool, String)>,
-            Vec<String>,
-            Vec<char>,
-        ),
-        Vec<BranchRow>,
-    )>,
->;
 
 /// 选中一个提交以后过多久才去查所在分支。
 ///
@@ -107,39 +94,40 @@ impl App {
     /// （见 [`without_recent`]）。搜索时用选择器同一套匹配（`needle` / `rate`），并隐去没有
     /// 命中项的组和「全部分支」等范围行。
     ///
-    /// 每帧都要用，分支很多（几千个远程分支）时分组、排序不便宜：按排它们用到的各项缓存，这几项
-    /// 没变时直接用上次排好的。
-    pub(crate) fn log_branch_rows(&self) -> Vec<BranchRow> {
+    /// 每帧都要用，分支很多（几千个远程分支）时分组、排序不便宜：按引用版本号和搜索词缓存，
+    /// 命中时仅递增 `Rc` 引用计数，不比较整表也不复制各行。
+    pub(crate) fn log_branch_rows(&self) -> Rc<[BranchRow]> {
         self.grow_branch_tree(self.log_ref_rows())
     }
 
     /// 分支面板里分支、标签和它们的组、目录各行，不含展开的分支下面的提交和文件。
-    fn log_ref_rows(&self) -> Vec<BranchRow> {
+    fn log_ref_rows(&self) -> Rc<[BranchRow]> {
         let text = self.git.log.branch_filter.text();
         self.ref_rows(text, true, &self.git.log.branch_rows)
     }
 
     /// 提交视图分支一组的各行：分支、标签按组排成树（没有「最近」一组，不搜索），展开的分支下面
     /// 是它的提交和文件。
-    pub(crate) fn sidebar_branch_rows(&self) -> Vec<BranchRow> {
+    pub(crate) fn sidebar_branch_rows(&self) -> Rc<[BranchRow]> {
         self.grow_branch_tree(self.ref_rows("", false, &self.git.log.sidebar_rows))
     }
 
     /// 按搜索文字 `text` 排出分支、标签各行；`scopes` 时没有搜索的时候最上面加「全部分支」等
-    /// 范围行。按排它们用到的各项缓存在 `cache` 里，这几项没变时直接用上次排好的。
-    fn ref_rows(&self, text: &str, scopes: bool, cache: &RowsCache) -> Vec<BranchRow> {
+    /// 范围行。按引用版本号和搜索词缓存在 `cache` 里，命中时仅递增 `Rc` 引用计数。
+    fn ref_rows(
+        &self,
+        text: &str,
+        scopes: bool,
+        cache: &std::cell::RefCell<BranchRowsCache>,
+    ) -> Rc<[BranchRow]> {
         let git = &self.git;
         let query = crate::app::input::palette::needle(text);
         let mut cache = cache.borrow_mut();
-        // 和上次的直接比较，不先复制一份：复制几千个分支和重排差不多一样费时。
-        if let Some(((b, r, f, t, q), rows)) = cache.as_ref()
-            && *b == git.branches
-            && *r == git.recent_branches
-            && *f == git.branch_folders
-            && *t == git.tags
+        if let Some((version, q, rows)) = cache.as_ref()
+            && *version == git.refs_version
             && *q == query
         {
-            return rows.clone();
+            return Rc::clone(rows);
         }
         let list = BranchList {
             branches: &git.branches,
@@ -154,21 +142,15 @@ impl App {
             rows.extend([BranchRow::All, BranchRow::LocalAll, BranchRow::RemoteAll]);
         }
         rows.extend(without_recent(branch_rows(&list)));
-        let key = (
-            git.branches.clone(),
-            git.recent_branches.clone(),
-            git.branch_folders.clone(),
-            git.tags.clone(),
-            query,
-        );
-        *cache = Some((key, rows.clone()));
+        let rows: Rc<[BranchRow]> = rows.into();
+        *cache = Some((git.refs_version, query, Rc::clone(&rows)));
         rows
     }
 
     /// 分支面板第 `i` 行的分支在 `GitState::branches` 中的下标；不是分支的行为 `None`。
     pub(crate) fn log_branch_index(&self, i: usize) -> Option<usize> {
-        match self.log_branch_rows().into_iter().nth(i)? {
-            BranchRow::Branch { index, .. } => Some(index),
+        match self.log_branch_rows().get(i)? {
+            BranchRow::Branch { index, .. } => Some(*index),
             _ => None,
         }
     }
@@ -196,8 +178,8 @@ impl App {
         else {
             return None;
         };
-        match self.log_branch_rows().into_iter().nth(i)? {
-            BranchRow::Branch { index, .. } => Some(index),
+        match self.log_branch_rows().get(i)? {
+            BranchRow::Branch { index, .. } => Some(*index),
             _ => None,
         }
     }
@@ -215,8 +197,8 @@ impl App {
         let LogTarget::BranchRow(i) = crate::layout::hit(&self.hits.log, x, y)? else {
             return None;
         };
-        match self.log_branch_rows().into_iter().nth(i)? {
-            BranchRow::Folder { remote, path, .. } => Some((remote, path)),
+        match self.log_branch_rows().get(i)? {
+            BranchRow::Folder { remote, path, .. } => Some((*remote, path.clone())),
             _ => None,
         }
     }
@@ -272,7 +254,7 @@ impl App {
     /// 点击分支面板的第 `i` 行：「全部分支」不再按分支筛选；分支、标签只看它的提交，已经在看它
     /// 时改回全部，按住 `⌘` 点时加上或去掉它；组、目录收起或展开（和分支选择器共用）。
     pub(super) fn press_log_branch_row(&mut self, i: usize) {
-        let Some(row) = self.log_branch_rows().into_iter().nth(i) else {
+        let Some(row) = self.log_branch_rows().get(i).cloned() else {
             return;
         };
         if self.press_log_tree_row(i, &row) {
@@ -341,12 +323,13 @@ impl App {
         if !self.git.branch_folders.remove(&key) {
             self.git.branch_folders.insert(key);
         }
+        self.git.refs_version += 1;
         self.fold_log_branch_rows(parent, before);
     }
 
     /// 分支面板第 `parent` 行展开或收起了，各行从 `before` 变成现在的样子：子行从这一行下方逐渐
     /// 露出（或收回）；动态效果关闭时直接到位。
-    pub(super) fn fold_log_branch_rows(&mut self, parent: usize, before: Vec<BranchRow>) {
+    pub(super) fn fold_log_branch_rows(&mut self, parent: usize, before: Rc<[BranchRow]>) {
         let after = self.log_branch_rows();
         let expanding = after.len() > before.len();
         let count = after.len().abs_diff(before.len());

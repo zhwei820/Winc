@@ -134,7 +134,6 @@ fn draw_card(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
         | FormKind::GoToRevision
         | FormKind::CompareRevision { .. }
         | FormKind::RenameGroup(_)
-        | FormKind::RenameFile(_)
         | FormKind::SaveAsPath(_)
         | FormKind::LogPath
         | FormKind::AddRepository => {

@@ -220,6 +220,7 @@ pub(super) const EDITOR: &[Field] = &[
     bool_field!("inlineDiagnostics", inline_diagnostics),
     bool_field!("hoverAbove", hover_above),
     bool_field!("colorDecorators", color_decorators),
+    bool_field!("bracketPairColorization", bracket_pair_colorization),
     Field {
         key: "bracketPairGuides",
         read: |config, value, name, problems| {
@@ -299,6 +300,7 @@ pub(super) const EDITOR: &[Field] = &[
     bool_field!("cursorBlinking", cursor_blinking),
     bool_field!("diffInline", diff_inline),
     bool_field!("diffCollapseUnchanged", diff_collapse_unchanged),
+    bool_field!("diffIndentHeuristic", diff_indent_heuristic),
     bool_field!("lineNumbers", line_numbers),
     bool_field!("statusBar", status_bar),
     bool_field!("solPrice", sol_price),

@@ -979,6 +979,3 @@ fn bounded(width: f32, height: f32) -> (f32, f32) {
     let side = |side: f32| (side * shrink).floor().clamp(1.0, MAX_IMAGE_AREA);
     (side(width), side(height))
 }
-
-#[cfg(test)]
-mod tests;

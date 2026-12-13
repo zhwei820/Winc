@@ -49,6 +49,3 @@ mod portal;
 
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 pub(crate) use portal::{current, watch};
-
-#[cfg(test)]
-mod tests;

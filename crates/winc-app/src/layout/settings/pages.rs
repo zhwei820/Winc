@@ -241,6 +241,7 @@ impl SettingsPage {
                 group(
                     t!("settings-group-brackets"),
                     vec![
+                        S::BracketColorization,
                         S::BracketGuides,
                         S::BracketGuidesHorizontal,
                         S::HighlightActiveBracketPair,
@@ -405,6 +406,7 @@ impl SettingsPage {
                         S::GitPath,
                         S::GitOpenWorktree,
                         S::GitLogPlacement,
+                        S::GitLogAllBranches,
                         S::GitScanDepth,
                         S::GitTrustAllRepositories,
                     ],
@@ -426,6 +428,7 @@ impl SettingsPage {
                         S::GitCombinedDiff,
                         S::DiffInline,
                         S::DiffCollapse,
+                        S::DiffIndentHeuristic,
                         S::GitInlineBlame,
                     ],
                 ),
@@ -624,9 +627,10 @@ impl Setting {
             | S::RenderWhitespace
             | S::RenderLineEndings
             | S::RenderControlCharacters => SettingsPage::Editor,
-            S::BracketGuides | S::BracketGuidesHorizontal | S::HighlightActiveBracketPair => {
-                SettingsPage::Editor
-            }
+            S::BracketColorization
+            | S::BracketGuides
+            | S::BracketGuidesHorizontal
+            | S::HighlightActiveBracketPair => SettingsPage::Editor,
             S::UnsavedChanges | S::InlineDiagnostics | S::ColorDecorators => SettingsPage::Editor,
             S::HoverAbove => SettingsPage::Editor,
             S::WholeLines | S::CursorStyle | S::SmoothCaret => SettingsPage::Editor,
@@ -706,11 +710,14 @@ impl Setting {
             | S::GitConfirmCommitAll
             | S::GitTree
             | S::DiffInline
-            | S::DiffCollapse => SettingsPage::Git,
+            | S::DiffCollapse
+            | S::DiffIndentHeuristic => SettingsPage::Git,
             S::GitCombinedDiff | S::GitScanDepth => SettingsPage::Git,
-            S::GitInlineBlame | S::GitPullMode | S::GitConfirmPush | S::GitAutoFetch => {
-                SettingsPage::Git
-            }
+            S::GitInlineBlame
+            | S::GitPullMode
+            | S::GitConfirmPush
+            | S::GitAutoFetch
+            | S::GitLogAllBranches => SettingsPage::Git,
             S::GitCommitHistory | S::GitStashSection | S::GitLineCounts => SettingsPage::Git,
             S::GitRememberCredentials | S::GitTrustAllRepositories => SettingsPage::Git,
             S::GitGenerateCommitMessage

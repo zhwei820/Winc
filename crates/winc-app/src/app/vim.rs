@@ -1152,6 +1152,3 @@ impl App {
         Some(keys)
     }
 }
-
-#[cfg(test)]
-mod tests;

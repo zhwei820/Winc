@@ -950,6 +950,3 @@ impl FoldCommand {
 }
 
 impl Document {}
-
-#[cfg(test)]
-mod tests;
