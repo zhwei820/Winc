@@ -435,6 +435,8 @@ pub enum Action {
     GitCompareWithBranch,
     /// 当前文件中选中的几行的历史。
     GitSelectionHistory,
+    /// 在远程仓库的网页中打开当前文件，定位到所选的几行。
+    GitOpenFileInRemote,
     GitBlame,
     ShowCommit,
     GitRevertChange,

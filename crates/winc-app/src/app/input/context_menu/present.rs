@@ -473,6 +473,7 @@ impl App {
                         MenuEntry::Separator,
                         MenuEntry::Item(MenuCommand::GitAction(Action::GitFileHistory), true),
                         MenuEntry::Item(MenuCommand::GitAction(history), true),
+                        MenuEntry::Item(MenuCommand::GitAction(Action::GitOpenFileInRemote), true),
                         MenuEntry::Item(MenuCommand::ToggleBlame, true),
                     ]);
                 }

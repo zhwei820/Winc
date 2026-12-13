@@ -37,7 +37,7 @@ pub(crate) use columns::{
     AUTHOR_PAD, AVATAR_W, LogColumn, SUBJECT_MIN, author_fit, log_author_width,
 };
 pub(crate) use details::{FileFolds, LogFileRow, RowName, dirs_open, path_tree_rows};
-pub(crate) use filter::{LogPill, since_label};
+pub(crate) use filter::{LogPill, selected_head_lines, since_label};
 pub(crate) use parts::{
     DETAILS_FOOTER, LOG_FILE_ROW, LOG_FILTER_GAP, LOG_LIST_PAD, LogParts, details_top, log_parts,
 };

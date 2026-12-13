@@ -307,6 +307,7 @@ impl Action {
             GitFileHistory => "Git: Show File History",
             GitCompareWithBranch => "Git: Compare with Branch…",
             GitSelectionHistory => "Git: Show History for Selection",
+            GitOpenFileInRemote => "Git: Open File in Remote",
             GitBlame => "Git: Toggle Blame",
             ShowCommit => "Git: Commit",
             GitRevertChange => "Git: Revert Change",

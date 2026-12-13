@@ -683,6 +683,7 @@ impl App {
             GitFileHistory => self.git_current_file_history(),
             GitCompareWithBranch => self.git_compare_active_with_branch(),
             GitSelectionHistory => self.git_selection_history(),
+            GitOpenFileInRemote => self.git_open_file_in_remote(),
             GitBlame => self.toggle_blame(),
             GitRevertChange if self.combined_active() => {
                 if self.in_combined_current(App::revert_caret_hunk) != Some(true) {

@@ -63,6 +63,7 @@ git-branch-folder-delete-failed = Couldn’t delete { $count } branches: { $erro
 git-branch-compare-with-current = Compare with Current Branch
 git-open-in-browser = Open in Browser
 git-copy-web-link = Copy Web Link
+git-no-web-remote = No remote with a web page
 git-web-link-copied = Copied web link
 git-web-link-failed = Couldn’t open the browser ({ $error })
 git-history-group = Commit History

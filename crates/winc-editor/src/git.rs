@@ -35,7 +35,7 @@ pub use remote::{
     CloneProgress, PluginTrees, Remote, TagTarget, repository_dir_name, valid_dir_name,
 };
 pub use sync::{Carried, MINIMUM_VERSION, Outgoing, Synced};
-pub use web::{Forge, WebRepo};
+pub use web::{Forge, WebRepo, WebRev};
 mod discover;
 pub use discover::{
     are_repositories, find_repositories, find_root, is_repository, nested_repositories,

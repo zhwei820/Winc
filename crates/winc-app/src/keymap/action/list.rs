@@ -299,6 +299,7 @@ pub const ACTIONS: &[Action] = {
         GitFileHistory,
         GitCompareWithBranch,
         GitSelectionHistory,
+        GitOpenFileInRemote,
         GitBlame,
         GitRevertChange,
         ToggleTerminal,

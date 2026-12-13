@@ -63,6 +63,7 @@ git-branch-folder-delete-failed = 有 { $count } 个分支没能删除：{ $erro
 git-branch-compare-with-current = 与当前分支比较
 git-open-in-browser = 在浏览器中打开
 git-copy-web-link = 复制网页链接
+git-no-web-remote = 没有可在网页中打开的远程仓库
 git-web-link-copied = 已复制网页链接
 git-web-link-failed = 无法打开浏览器（{ $error }）
 git-history-group = 提交历史

@@ -206,16 +206,7 @@ impl App {
             self.flash(t!("git-no-file-in-tab"));
             return;
         };
-        let text = doc.text();
-        let (from, to) = (doc.selection.from(), doc.selection.to());
-        let first = text.line_of(from);
-        // 选区结束在下一行行首时，那一行没有被选中。
-        let last = match text.line_of(to) {
-            line if line > first && text.line_start(line) == to => line - 1,
-            line => line,
-        };
-        let hunks = self.git.changes.hunks(doc.id);
-        let range = (head_line(hunks, first) + 1, head_line(hunks, last) + 1);
+        let range = selected_head_lines(doc, self.git.changes.hunks(doc.id));
         self.open_history(&path, Some(range));
     }
 
@@ -392,6 +383,23 @@ impl App {
 /// 把当前文本的第 `line` 行（从 0 起）换成 `HEAD` 中对应的行：`hunks` 是从 `HEAD` 到当前文本的
 /// 改动。改动之后的行按前面增减的行数平移；落在改动里的行换成这段改动在 `HEAD` 中的开头，
 /// 那段在 `HEAD` 中没有内容（新加的行）时是它前面的一行。
+/// 文档 `doc` 中选中的几行（没有选区时是光标所在的一行）在 `HEAD` 中的首行、末行（从 1 起），
+/// `hunks` 是它与 `HEAD` 的差异。
+pub(crate) fn selected_head_lines(
+    doc: &winc_editor::Document,
+    hunks: &[winc_core::diff::LineHunk],
+) -> (usize, usize) {
+    let text = doc.text();
+    let (from, to) = (doc.selection.from(), doc.selection.to());
+    let first = text.line_of(from);
+    // 选区结束在下一行行首时，那一行没有被选中。
+    let last = match text.line_of(to) {
+        line if line > first && text.line_start(line) == to => line - 1,
+        line => line,
+    };
+    (head_line(hunks, first) + 1, head_line(hunks, last) + 1)
+}
+
 pub(crate) fn head_line(hunks: &[winc_core::diff::LineHunk], line: usize) -> usize {
     let mut shift: isize = 0;
     for hunk in hunks {

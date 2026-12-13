@@ -75,3 +75,37 @@ fn links_follow_each_forge() {
         "https://h/o/r/src/branch/dev"
     );
 }
+
+/// 文件的网页按平台写版本和行号锚点。
+#[test]
+fn file_pages_point_at_the_lines() {
+    let repo = |forge| WebRepo {
+        forge,
+        base: "https://h/o/r".into(),
+    };
+    let (commit, branch) = (WebRev::Commit("abc"), WebRev::Branch("dev"));
+    assert_eq!(
+        repo(Forge::GitHub).file(commit, "src/a b.rs", (3, 3)),
+        "https://h/o/r/blob/abc/src/a%20b.rs#L3"
+    );
+    assert_eq!(
+        repo(Forge::GitHub).file(branch, "a.rs", (3, 5)),
+        "https://h/o/r/blob/dev/a.rs#L3-L5"
+    );
+    assert_eq!(
+        repo(Forge::GitLab).file(commit, "a.rs", (3, 5)),
+        "https://h/o/r/-/blob/abc/a.rs#L3-5"
+    );
+    assert_eq!(
+        repo(Forge::Bitbucket).file(branch, "a.rs", (3, 5)),
+        "https://h/o/r/src/dev/a.rs#lines-3:5"
+    );
+    assert_eq!(
+        repo(Forge::Gitea).file(commit, "a.rs", (3, 3)),
+        "https://h/o/r/src/commit/abc/a.rs#L3"
+    );
+    assert_eq!(
+        repo(Forge::Gitea).file(branch, "a.rs", (3, 5)),
+        "https://h/o/r/src/branch/dev/a.rs#L3-L5"
+    );
+}

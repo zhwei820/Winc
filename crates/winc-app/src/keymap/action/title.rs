@@ -315,6 +315,7 @@ impl Action {
             GitFileHistory => t!("cmd-git-file-history"),
             GitCompareWithBranch => t!("cmd-git-compare-with-branch"),
             GitSelectionHistory => t!("cmd-git-selection-history"),
+            GitOpenFileInRemote => t!("cmd-git-open-file-in-remote"),
             GitBlame => t!("cmd-git-blame"),
             ShowCommit => t!("cmd-show-commit"),
             GitRevertChange => t!("cmd-git-revert-change"),

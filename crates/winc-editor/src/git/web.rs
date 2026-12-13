@@ -111,6 +111,40 @@ impl WebRepo {
         };
         format!("{}/{at}/{}", self.base, encode(branch))
     }
+
+    /// 版本 `rev` 中文件 `path`（仓库内的相对路径，以 `/` 分隔）的网页，定位到 `lines`
+    /// （从 1 起的首行、末行，含末行）。
+    pub fn file(&self, rev: WebRev, path: &str, lines: (usize, usize)) -> String {
+        let at = match (self.forge, rev) {
+            (Forge::GitHub, _) => "blob",
+            (Forge::GitLab, _) => "-/blob",
+            (Forge::Bitbucket, _) => "src",
+            (Forge::Gitea, WebRev::Commit(_)) => "src/commit",
+            (Forge::Gitea, WebRev::Branch(_)) => "src/branch",
+        };
+        let name = match rev {
+            WebRev::Commit(name) | WebRev::Branch(name) => name,
+        };
+        let (start, end) = lines;
+        let anchor = match (self.forge, start == end) {
+            (Forge::Bitbucket, true) => format!("lines-{start}"),
+            (Forge::Bitbucket, false) => format!("lines-{start}:{end}"),
+            (_, true) => format!("L{start}"),
+            (Forge::GitLab, false) => format!("L{start}-{end}"),
+            (_, false) => format!("L{start}-L{end}"),
+        };
+        let path = encode(path.trim_start_matches('/'));
+        format!("{}/{at}/{}/{path}#{anchor}", self.base, encode(name))
+    }
+}
+
+/// 网页链接所指的版本。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebRev<'a> {
+    /// 完整的提交号。
+    Commit(&'a str),
+    /// 远程分支名（不带远程名）。
+    Branch(&'a str),
 }
 
 /// 把分支名、提交号写进网址的路径：保留 `/`，其余不是字母、数字和 `-._~` 的字节按百分号编码。

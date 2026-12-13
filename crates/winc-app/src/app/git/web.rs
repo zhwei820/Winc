@@ -1,9 +1,10 @@
 //! 在浏览器中打开远程仓库里的提交、分支，或复制其网页链接。
 
-use winc_editor::git::{Branch, Forge, WebRepo};
+use winc_editor::git::{Branch, Forge, WebRepo, WebRev};
 use winc_i18n::t;
 
 use super::branch::split_upstream;
+use super::log::selected_head_lines;
 use crate::app::{App, NoticeKind};
 
 impl App {
@@ -35,6 +36,48 @@ impl App {
         }?;
         let (remote, name) = split_upstream(tracked, &self.git.remotes)?;
         Some(self.web_repo(Some(remote))?.branch(name))
+    }
+
+    /// 在浏览器中打开当前文件在远程仓库中的网页，定位到所选的几行（命令「Git：在远程仓库中
+    /// 打开文件」）。
+    ///
+    /// 当前分支的提交都已推送时链接到 `HEAD` 提交；有未推送的提交时 `HEAD` 在远程不存在，改为
+    /// 上游分支。行号按 `HEAD` 换算。
+    pub(in crate::app) fn git_open_file_in_remote(&mut self) {
+        self.fresh_line_changes();
+        let Some(doc) = self.editor.active() else {
+            return;
+        };
+        let Some(path) = doc.path.clone() else {
+            self.flash(t!("git-no-file-in-tab"));
+            return;
+        };
+        // 远程列表只有当前仓库的。
+        let relative = (self.repo_of(&path))
+            .filter(|(root, _)| self.git.root.as_ref() == Some(root))
+            .and_then(|(root, path)| Some(path.strip_prefix(&root).ok()?.to_path_buf()));
+        let Some(relative) = relative else {
+            self.flash(t!("git-file-outside-repository"));
+            return;
+        };
+        let lines = selected_head_lines(doc, self.git.changes.hunks(doc.id));
+        let current = self.git.branches.iter().find(|b| b.current && !b.remote);
+        let upstream = (current.filter(|b| b.ahead > 0))
+            .and_then(|b| b.upstream.as_deref())
+            .and_then(|u| split_upstream(u, &self.git.remotes));
+        let head = (self.git.status.as_ref()).and_then(|s| s.oid.clone());
+        let (repo, rev) = match (upstream, head.as_deref()) {
+            (Some((remote, name)), _) => (self.web_repo(Some(remote)), WebRev::Branch(name)),
+            (None, Some(oid)) => (self.web_repo(None), WebRev::Commit(oid)),
+            (None, None) => (None, WebRev::Commit("")),
+        };
+        let Some(repo) = repo else {
+            self.flash(t!("git-no-web-remote"));
+            return;
+        };
+        let path = relative.to_string_lossy().replace('\\', "/");
+        let url = repo.file(rev, &path, lines);
+        self.open_web_link(url, false);
     }
 
     /// 在浏览器中打开网页链接 `url`，`copy` 为真时改为复制到剪贴板。

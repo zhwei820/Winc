@@ -291,6 +291,7 @@ impl Action {
             | GitFileHistory
             | GitCompareWithBranch
             | GitSelectionHistory
+            | GitOpenFileInRemote
             | GitBlame
             | ShowCommit
             | GitRevertChange
@@ -391,6 +392,7 @@ impl Action {
             | Action::GitFileHistory
             | Action::GitCompareWithBranch
             | Action::GitSelectionHistory
+            | Action::GitOpenFileInRemote
             | Action::GitBlame
             | Action::ShowCommit
             | Action::GitRevertChange => Some(Module::Git),
