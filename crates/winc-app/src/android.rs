@@ -141,3 +141,97 @@ pub(crate) fn set_app(app: winit::platform::android::activity::AndroidApp) {
 pub(crate) fn app() -> winit::platform::android::activity::AndroidApp {
     APP.get().expect("run_android 记下了应用句柄").clone()
 }
+
+/// 输入法的文字：winit 不转交 GameActivity 的文字事件，由这里读输入法的编辑状态，转成
+/// [`winit::event::Ime`]。
+///
+/// GameActivity 保存一份输入法正在编辑的文字。组字区（`compose_region`）里是组字中的文字，
+/// 其余是已经确定的：确定的文字交给 winc 后清空这份文字，下一次输入从空白开始。删除、换行
+/// 在文字为空时由输入法作为按键发送，走按键的处理。
+pub(crate) mod ime {
+    use std::sync::Mutex;
+
+    use winit::event::Ime;
+    use winit::platform::android::activity::input::{TextInputState, TextSpan};
+
+    /// 上一次交出的组字文字；没有在组字时为 `None`。
+    static PREEDIT: Mutex<Option<String>> = Mutex::new(None);
+
+    /// 读输入法的编辑状态，返回自上次读取以来要交给 winc 的输入法事件。
+    pub(crate) fn poll() -> Vec<Ime> {
+        let app = super::app();
+        let state = app.text_input_state();
+        let mut preedit = PREEDIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (events, reset) = step(&state, &mut preedit);
+        if !events.is_empty() {
+            eprintln!("IMEDBG {:?} {:?} {:?} -> {:?}", state.text, state.selection, state.compose_region, events);
+        }
+        if let Some(reset) = reset {
+            app.set_text_input_state(reset);
+        }
+        events
+    }
+
+    /// 由编辑状态 `state` 和上次交出的组字文字 `preedit` 算出要交出的事件，以及要写回输入法的
+    /// 状态（确定的文字交出后去掉）。
+    fn step(
+        state: &TextInputState,
+        preedit: &mut Option<String>,
+    ) -> (Vec<Ime>, Option<TextInputState>) {
+        let text = &state.text;
+        let compose = (state.compose_region)
+            .filter(|span| span.start < span.end)
+            .map(|span| (byte_at(text, span.start), byte_at(text, span.end)));
+        let mut events = Vec::new();
+        let (committed, composing) = match compose {
+            Some((start, end)) => (
+                format!("{}{}", &text[..start], &text[end..]),
+                Some(text[start..end].to_owned()),
+            ),
+            None => (text.clone(), None),
+        };
+        let mut reset = None;
+        if !committed.is_empty() {
+            if preedit.take().is_some() {
+                events.push(Ime::Preedit(String::new(), None));
+            }
+            events.push(Ime::Commit(committed));
+            // 只留下组字中的文字。
+            let left = composing.as_deref().unwrap_or_default();
+            let units = left.encode_utf16().count();
+            reset = Some(TextInputState {
+                text: left.to_owned(),
+                selection: TextSpan {
+                    start: units,
+                    end: units,
+                },
+                compose_region: (units > 0).then_some(TextSpan {
+                    start: 0,
+                    end: units,
+                }),
+            });
+        }
+        if composing != *preedit {
+            match &composing {
+                Some(text) => {
+                    events.push(Ime::Preedit(text.clone(), Some((text.len(), text.len()))));
+                }
+                None => events.push(Ime::Preedit(String::new(), None)),
+            }
+            *preedit = composing;
+        }
+        (events, reset)
+    }
+
+    /// 输入法的位置以 UTF-16 码元计（Java 的字符串），换成 `text` 中的字节位置。
+    fn byte_at(text: &str, units: usize) -> usize {
+        let mut seen = 0;
+        for (at, c) in text.char_indices() {
+            if seen >= units {
+                return at;
+            }
+            seen += c.len_utf16();
+        }
+        text.len()
+    }
+}
