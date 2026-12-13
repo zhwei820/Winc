@@ -29,6 +29,7 @@ struct Member {
 /// 新增内部依赖时必须在此登记。
 const LAYERS: &[(&str, &[&str])] = &[
     ("winc", &["winc-app"]),
+    ("winc-android", &["winc-app"]),
     (
         "winc-app",
         &[
