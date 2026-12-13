@@ -1257,6 +1257,12 @@ impl ApplicationHandler<Envelope> for Winc {
         self.after_event(event_loop);
     }
 
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        for slot in &mut self.windows {
+            slot.app.suspended(event_loop);
+        }
+    }
+
     fn user_event(&mut self, event_loop: &ActiveEventLoop, envelope: Envelope) {
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),

@@ -14,8 +14,19 @@ impl ApplicationHandler<UserEvent> for App {
         self.prepare_exit();
     }
 
+    /// Android 上切到后台时系统销毁绘图表面，回到前台时另建一个（见 [`Self::resumed`]）：丢掉
+    /// 绑定在旧表面上的渲染器。
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            self.frame.renderer = None;
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.handle.is_some() {
+            #[cfg(target_os = "android")]
+            self.recreate_renderer();
             return;
         }
 
@@ -1156,4 +1167,23 @@ impl App {
 /// 将 `at` 并入下一次唤醒的时间，取两者中较早的一个；`at` 为 `None` 时不变。
 fn earliest(wake: &mut Option<Instant>, at: Option<Instant>) {
     *wake = (*wake).into_iter().chain(at).min();
+}
+
+#[cfg(target_os = "android")]
+impl App {
+    /// 回到前台后按新的绘图表面重建渲染器（切到后台时已丢掉，见 `suspended`），并重画。
+    fn recreate_renderer(&mut self) {
+        if self.frame.renderer.is_some() {
+            return;
+        }
+        let Some(window) = self.window.handle.clone() else {
+            return;
+        };
+        let fonts = self.frame.fonts.clone();
+        match Renderer::with_font_system(window, self.palette.frame_bg, fonts) {
+            Ok(renderer) => self.frame.renderer = Some(renderer),
+            Err(e) => eprintln!("winc: 无法初始化渲染：{e}"),
+        }
+        self.request_redraw();
+    }
 }

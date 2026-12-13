@@ -9,6 +9,8 @@
         tools:ignore="ScopedStorage" />
     <application
         android:label="Winc"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:extractNativeLibs="false">
         <!-- WincActivity 是 GameActivity：加载 libwinc.so 并提供输入法连接（NativeActivity 没有，
              输入法的文字送不进来）。旋转、键盘、深浅色等变化时不重建 Activity，由 winit 交给 winc 重新布局。 -->
