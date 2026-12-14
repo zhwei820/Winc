@@ -540,6 +540,7 @@ pub fn alert(
             }
         }
 
+        let mut keyed = Vec::new();
         for spec in buttons {
             let Some(title) = ns_string(spec.title) else {
                 continue;
@@ -561,6 +562,7 @@ pub fn alert(
             {
                 let () = msg_send![button, setKeyEquivalent: &*key];
                 let () = msg_send![button, setKeyEquivalentModifierMask: modifiers];
+                keyed.push((button, key, modifiers));
             }
         }
 
@@ -583,6 +585,11 @@ pub fn alert(
             beginSheetModalForWindow: ns_window,
             completionHandler: &*handler
         ];
+        // NSAlert 排版时会清掉危险操作按钮的 ↩，弹出后再设一次才生效。
+        for (button, key, modifiers) in keyed {
+            let () = msg_send![button, setKeyEquivalent: &*key];
+            let () = msg_send![button, setKeyEquivalentModifierMask: modifiers];
+        }
     }
 
     true
