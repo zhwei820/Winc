@@ -363,13 +363,31 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// 位置 `place` 是否有未提交的更改或未推送的提交。
+    /// 位置 `place` 是否有未提交的更改或未推送的提交；设为不提示改动的位置不算。
     pub(crate) fn place_pending(&self, place: &Place) -> bool {
-        if place.missing {
+        if place.missing || self.place_quiet(&place.path) {
             return false;
         }
         let state = self.place_state(&place.path);
         state.changes > 0 || state.ahead > 0
+    }
+
+    /// 位置 `path` 是否设为不提示改动（不带圆点）。
+    pub(crate) fn place_quiet(&self, path: &Path) -> bool {
+        self.state.quiet_places.iter().any(|p| p == path)
+    }
+
+    /// 打开或关闭位置 `path` 的改动圆点。
+    pub(in crate::app) fn toggle_place_quiet(&mut self, path: &Path) {
+        let path = path.to_path_buf();
+        self.update_state(move |state| {
+            let places = &mut state.quiet_places;
+            match places.iter().position(|p| *p == path) {
+                Some(at) => drop(places.remove(at)),
+                None => places.push(path),
+            }
+        });
+        self.request_redraw();
     }
 
     /// 当前位置以外是否有位置要提交或推送：状态栏的位置按钮据此带圆点，与位置菜单里的圆点一致。
@@ -551,9 +569,13 @@ impl App {
                 menu.push(MenuEntry::Submenu(label.clone(), items));
             }
         }
+        let quiet = (0..next)
+            .map(|i| MenuEntry::Item(MenuCommand::StatusPlaceQuiet(i), true))
+            .collect();
         menu.extend([
             MenuEntry::Separator,
             MenuEntry::Item(MenuCommand::NewWorktree, true),
+            MenuEntry::Submenu(t!("git-location-quiet-menu").to_owned(), quiet),
         ]);
         menu
     }
@@ -681,6 +703,8 @@ impl App {
             menu.push(MenuEntry::Separator);
             menu.push(MenuEntry::Item(MenuCommand::LocationRemove, removable));
         }
+        menu.push(MenuEntry::Separator);
+        menu.push(MenuEntry::Item(MenuCommand::LocationQuiet, true));
         // 仓库选择器中的仓库：可以从列表中移除，列表里至少留一个。
         if self.git.location_all && self.git.repositories.iter().any(|r| r == path) {
             let more = self.git.repositories.len() >= 2;

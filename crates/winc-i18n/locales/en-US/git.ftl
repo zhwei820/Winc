@@ -651,6 +651,8 @@ git-location-ai-commit = AI Commit…
 git-location-ai-commit-stop = Stop Generating Commit Message
 git-location-prune = Prune Stale Worktrees
 git-location-forget = Remove from List
+git-location-quiet = Hide Change Dot
+git-location-quiet-menu = Hide Change Dot
 git-tip-other-worktrees = { $count ->
     [one] 1 other worktree has uncommitted changes
    *[other] { $count } other worktrees have uncommitted changes

@@ -88,6 +88,11 @@ impl App {
                         self.go_to_place(place);
                     }
                 }
+                MenuCommand::StatusPlaceQuiet(i) => {
+                    if let Some(place) = places.get(i) {
+                        self.toggle_place_quiet(&place.path);
+                    }
+                }
                 MenuCommand::NewWorktree => self.open_worktree_dialog(),
                 _ => {}
             },
@@ -658,6 +663,7 @@ impl App {
                     self.prune_worktrees();
                 }
                 MenuCommand::LocationForget => self.remove_repository(&path),
+                MenuCommand::LocationQuiet => self.toggle_place_quiet(&path),
                 MenuCommand::LocationAiCommit | MenuCommand::LocationAiCommitStop => {
                     self.close_picker();
                     self.ai_commit_worktree(path);

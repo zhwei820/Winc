@@ -364,6 +364,8 @@ pub enum MenuCommand {
     LocationPrune,
     /// 位置选择器的操作菜单：把仓库从列表中移除（不删除文件），再次手动添加前不再列出。
     LocationForget,
+    /// 位置选择器的操作菜单：打开或关闭这个位置的改动圆点。
+    LocationQuiet,
     Cut,
     Copy,
     Paste,
@@ -602,6 +604,8 @@ pub enum MenuCommand {
     FileHistory,
     /// 状态栏的位置菜单：切换到第几个位置。
     StatusPlace(usize),
+    /// 状态栏位置菜单的「隐藏改动圆点」子菜单：打开或关闭第几个位置的圆点。
+    StatusPlaceQuiet(usize),
     /// 推送对话框的远程：远程列表里第几个。
     FormRemote(usize),
     /// 日志的作者筛选：0 是全部作者，`i + 1` 是作者菜单里第 `i` 个作者。

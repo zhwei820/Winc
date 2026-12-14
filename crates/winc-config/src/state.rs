@@ -137,6 +137,9 @@ pub struct State {
     ///
     /// 在提交按钮的菜单中逐个仓库打开；所有窗口共用，下次启动沿用。
     pub sign_off_repos: Vec<PathBuf>,
+    /// 不提示改动的位置（仓库或工作树的目录）：有未提交的更改或未推送的提交时，状态栏的位置按钮
+    /// 和位置菜单里也不带圆点。所有窗口共用，下次启动沿用。
+    pub quiet_places: Vec<PathBuf>,
     /// PDF 预览是否隐藏页面缩略图栏；默认显示。所有窗口共用，下次启动沿用。
     pub pdf_thumbnails_hidden: bool,
     /// Markdown 预览左侧的标题列表是否钉住、一直展开；默认只在鼠标停留时展开。所有窗口共用，
@@ -627,6 +630,11 @@ impl State {
                 state.sign_off_repos.push(path);
             }
         }
+        for path in paths(root.get("quietPlaces")) {
+            if !state.quiet_places.contains(&path) {
+                state.quiet_places.push(path);
+            }
+        }
 
         // 旧格式只记单个 `session`，即上次退出时的目录。
         if let Some(old) =
@@ -754,6 +762,12 @@ impl State {
             fields.push((
                 "signOffRepos",
                 Json::Array(self.sign_off_repos.iter().map(path).collect()),
+            ));
+        }
+        if !self.quiet_places.is_empty() {
+            fields.push((
+                "quietPlaces",
+                Json::Array(self.quiet_places.iter().map(path).collect()),
             ));
         }
         if let Some(all) = self.commit_all_repositories {

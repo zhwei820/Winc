@@ -135,6 +135,15 @@ impl App {
         if let MenuCommand::FormRemote(i) = command {
             return Some(self.form_remote_chosen(i));
         }
+        if let MenuCommand::StatusPlaceQuiet(i) = command {
+            let places = self.location_places();
+            return Some(places.get(i).is_some_and(|p| self.place_quiet(&p.path)));
+        }
+        if command == MenuCommand::LocationQuiet
+            && let Some(MenuTarget::Location(path, _)) = target
+        {
+            return Some(self.place_quiet(path));
+        }
         if let MenuCommand::StatusPlace(i) = command {
             return Some(self.location_places().get(i).is_some_and(|p| p.current));
         }

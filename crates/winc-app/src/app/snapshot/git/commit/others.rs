@@ -109,6 +109,32 @@ fn the_location_menu_marks_repositories_with_pending_changes() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// 设为隐藏改动圆点的仓库：有改动也不带圆点，状态栏的位置按钮同样不带；再次切换后恢复。
+#[test]
+fn a_quiet_repository_shows_no_pending_dot() {
+    let Some((mut app, a, b)) = two_repositories("git-location-menu-quiet", false) else {
+        return;
+    };
+    git_in(&a, &["add", "-A"]);
+    git_in(&a, &["commit", "-q", "-m", "clean"]);
+    app.git_refresh();
+    app.git_read_summaries();
+    app.poll_git();
+    let places = app.location_places();
+    let i = places.iter().position(|p| p.path == b).unwrap();
+    assert!(app.other_places_pending());
+    app.toggle_place_quiet(&b);
+    assert_eq!(app.menu_icon_kind(MenuCommand::StatusPlace(i)), None);
+    assert!(app.menu_checked(MenuCommand::StatusPlaceQuiet(i)));
+    assert!(!app.other_places_pending());
+    app.toggle_place_quiet(&b);
+    assert_eq!(
+        app.menu_icon_kind(MenuCommand::StatusPlace(i)),
+        Some(MenuIcon::Pending)
+    );
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
 /// 文件树不只标记当前仓库：其他仓库的文件夹和其中有变化的文件也显示状态，移除仓库后标记消失。
 #[test]
 fn the_tree_marks_changes_in_repositories_other_than_the_current_one() {
