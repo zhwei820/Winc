@@ -65,3 +65,21 @@ fn incomplete_git_dir_without_head_is_not_a_repository() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 子目录里指向仓库的符号链接（如指回外层仓库的 `tms -> ../../`）不列为仓库。
+#[cfg(unix)]
+#[test]
+fn symlinked_child_is_not_a_repository() {
+    let dir = crate::test_util::scratch("git-symlinked-child");
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::write(dir.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let inner = dir.join("inner");
+    std::fs::create_dir_all(inner.join(".git")).unwrap();
+    std::fs::write(inner.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::os::unix::fs::symlink("../", inner.join("back")).unwrap();
+
+    assert_eq!(find_repositories(&inner), vec![inner.clone()]);
+    assert_eq!(find_repositories(&dir), vec![dir.clone(), inner.clone()]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

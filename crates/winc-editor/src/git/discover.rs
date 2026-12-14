@@ -59,17 +59,17 @@ pub fn find_root(dir: &Path) -> Option<PathBuf> {
 }
 
 /// 返回打开目录 `dir` 时可用的仓库：`dir` 所在的仓库（如果有，排在最前面），之后是第一层子目录里的
-/// 仓库，按名字排序。
+/// 仓库，按名字排序；指向目录的符号链接不算子目录。
 ///
 /// 只查文件系统，不运行 `git`。目录项很多时只看前一部分（`SCAN_ENTRIES`）。
 pub fn find_repositories(dir: &Path) -> Vec<PathBuf> {
-    // 只有目录（和可能指向目录的符号链接）才可能是仓库；各项的 `.git` 一次查完。
+    // 不跟随符号链接，与 [`scan_repositories`] 相同：指回上级的链接会把外层仓库再列一次。
     let candidates: Vec<PathBuf> = winc_backend::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .take(SCAN_ENTRIES)
-        .filter(|entry| entry.kind.is_dir() || entry.kind.is_symlink())
+        .filter(|entry| entry.kind.is_dir())
         .map(|entry| entry.path())
         .collect();
     let found = are_repositories(&candidates);
