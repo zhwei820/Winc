@@ -161,7 +161,8 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
 fn the_tag_group_lists_only_the_latest_tags() {
     use super::picker::{BranchList, BranchRow, branch_rows};
     let tags: Vec<String> = (0..15).map(|i| format!("v1.{i}")).collect();
-    let toggled: std::collections::HashSet<(bool, String)> = [(false, String::new())].into_iter().collect();
+    let toggled: std::collections::HashSet<(bool, String)> =
+        [(false, String::new())].into_iter().collect();
     let rows = |text: &str| {
         let query = crate::app::input::palette::needle(text);
         branch_rows(&BranchList {

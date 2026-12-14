@@ -186,8 +186,17 @@ mod tag_tests {
             repo(Forge::GitHub).tag("v1.0"),
             "https://host/o/r/releases/tag/v1.0"
         );
-        assert_eq!(repo(Forge::GitLab).tag("v1.0"), "https://host/o/r/-/tags/v1.0");
-        assert_eq!(repo(Forge::Gitea).tag("v1.0"), "https://host/o/r/src/tag/v1.0");
-        assert_eq!(repo(Forge::Bitbucket).tag("v1.0"), "https://host/o/r/src/v1.0");
+        assert_eq!(
+            repo(Forge::GitLab).tag("v1.0"),
+            "https://host/o/r/-/tags/v1.0"
+        );
+        assert_eq!(
+            repo(Forge::Gitea).tag("v1.0"),
+            "https://host/o/r/src/tag/v1.0"
+        );
+        assert_eq!(
+            repo(Forge::Bitbucket).tag("v1.0"),
+            "https://host/o/r/src/v1.0"
+        );
     }
 }
