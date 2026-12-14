@@ -155,3 +155,51 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
         [Some((Pull, false)), Some((Fetch, false))]
     );
 }
+
+/// 标签一组展开时只列最近的 10 个，计数仍是全部；搜索时列出全部命中的。
+#[test]
+fn the_tag_group_lists_only_the_latest_tags() {
+    use super::picker::{BranchList, BranchRow, branch_rows};
+    let tags: Vec<String> = (0..15).map(|i| format!("v1.{i}")).collect();
+    let toggled: std::collections::HashSet<(bool, String)> = [(false, String::new())].into_iter().collect();
+    let rows = |text: &str| {
+        let query = crate::app::input::palette::needle(text);
+        branch_rows(&BranchList {
+            branches: &[],
+            recent: &[],
+            query: &query,
+            text,
+            toggled: &toggled,
+            tags: &tags,
+        })
+    };
+    let listed = |rows: &[BranchRow]| {
+        let count = rows.iter().find_map(|r| match r {
+            BranchRow::Tags { count, .. } => Some(*count),
+            _ => None,
+        });
+        let shown: Vec<usize> = (rows.iter())
+            .filter_map(|r| match r {
+                BranchRow::Tag(i) => Some(*i),
+                _ => None,
+            })
+            .collect();
+        (count, shown)
+    };
+    assert_eq!(listed(&rows("")), (Some(15), (0..10).collect()));
+    let (count, shown) = listed(&rows("v1.1"));
+    assert_eq!(count, Some(shown.len()));
+    assert!(shown.contains(&11));
+}
+
+/// 标签菜单：远程有网页时有「在浏览器中打开」「复制网页链接」，没有网页时不列。
+#[test]
+fn tag_menus_open_the_tag_in_the_browser_only_with_a_web_remote() {
+    let has = |web: bool| {
+        tag_ops(0, false, web).iter().any(|e| {
+            *e == MenuEntry::Item(MenuCommand::PickerTag(Some(TagOp::OpenInBrowser), 0), true)
+        })
+    };
+    assert!(has(true));
+    assert!(!has(false));
+}

@@ -534,8 +534,10 @@ pub fn log_commit_menu(
     menu.extend(ref_submenus(branches, BRANCH_SUBMENUS, branch_title, group));
     let tags = (tags.iter().enumerate())
         .map(|(i, name)| {
-            let ops = TagOp::ALL.map(|op| Item(LogTag(op, i), enabled || !op.changes_repository()));
-            ((*name).to_owned(), ops.into())
+            let ops = (TagOp::ALL.into_iter())
+                .filter(|op| actions.web || !op.needs_web())
+                .map(|op| Item(LogTag(op, i), enabled || !op.changes_repository()));
+            ((*name).to_owned(), ops.collect())
         })
         .collect();
     let tag_title = |name: &str| t!("menu-log-tag", name = name);

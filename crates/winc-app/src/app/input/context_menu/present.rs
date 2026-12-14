@@ -1060,7 +1060,8 @@ impl App {
                 )
             }
             MenuTarget::TagOps(index) => {
-                crate::app::git::branch::tag_ops(*index, self.git.branch.running.is_some())
+                let busy = self.git.branch.running.is_some();
+                crate::app::git::branch::tag_ops(*index, busy, self.web_repo(None).is_some())
             }
             MenuTarget::BranchFolder(remote, folder) => {
                 let enabled = self.git.branch.running.is_none()

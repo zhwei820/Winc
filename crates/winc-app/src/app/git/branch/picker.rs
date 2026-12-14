@@ -248,6 +248,9 @@ pub fn locals_key(recent: bool) -> (bool, String) {
     (false, name.to_owned())
 }
 
+/// 不搜索时标签一组列出的标签数（最近创建的）。
+const RECENT_TAGS: usize = 10;
+
 /// 排列分支选择器时用到的内容。
 pub struct BranchList<'a> {
     /// 全部分支。
@@ -345,7 +348,8 @@ fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -> Vec<Branc
             tree(true).push(remote, &prefix, 0, &mut rows);
         }
     }
-    // 标签一组平时收起：标签可以很多，展开或搜索时才列出。
+    // 标签一组平时收起：标签可以很多，展开或搜索时才列出；不搜索时只列最近的
+    // [`RECENT_TAGS`] 个（计数仍是全部），更早的搜索名字可以找到。
     let tags: Vec<usize> = (list.tags.iter().enumerate())
         .filter(|(_, tag)| !searching || rate(query, tag).is_some_and(|s| s < SCATTERED))
         .map(|(index, _)| index)
@@ -357,7 +361,8 @@ fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -> Vec<Branc
             open,
         });
         if open {
-            rows.extend(tags.into_iter().map(BranchRow::Tag));
+            let shown = if searching { tags.len() } else { RECENT_TAGS };
+            rows.extend(tags.into_iter().take(shown).map(BranchRow::Tag));
         }
     }
     let name = list.text.trim();

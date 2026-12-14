@@ -125,14 +125,20 @@ pub enum TagOp {
     Delete,
     /// 从远程仓库删除（先确认）。
     DeleteRemote,
+    /// 在浏览器中打开它在远程仓库中的网页。
+    OpenInBrowser,
+    /// 复制它在远程仓库中的网页链接。
+    CopyWebLink,
 }
 
 impl TagOp {
     /// 全部操作，顺序就是子菜单里的顺序。
-    pub const ALL: [TagOp; 6] = [
+    pub const ALL: [TagOp; 8] = [
         TagOp::NewBranch,
         TagOp::Merge,
         TagOp::Push,
+        TagOp::OpenInBrowser,
+        TagOp::CopyWebLink,
         TagOp::CopyName,
         TagOp::Delete,
         TagOp::DeleteRemote,
@@ -147,12 +153,22 @@ impl TagOp {
             TagOp::CopyName => t!("git-tag-copy-name"),
             TagOp::Delete => t!("git-tag-delete"),
             TagOp::DeleteRemote => t!("git-tag-delete-remote"),
+            TagOp::OpenInBrowser => t!("git-open-in-browser"),
+            TagOp::CopyWebLink => t!("git-copy-web-link"),
         }
     }
 
     /// 是否修改仓库；修改仓库的操作在另一个 Git 操作运行时不可用。
     pub fn changes_repository(self) -> bool {
-        self != TagOp::CopyName
+        !matches!(
+            self,
+            TagOp::CopyName | TagOp::OpenInBrowser | TagOp::CopyWebLink
+        )
+    }
+
+    /// 是否要远程仓库有网页才能用。
+    pub fn needs_web(self) -> bool {
+        matches!(self, TagOp::OpenInBrowser | TagOp::CopyWebLink)
     }
 }
 
@@ -330,24 +346,33 @@ pub(crate) fn branch_menu(
 }
 
 /// 分支选择器里第 `index` 个标签的操作菜单，和分支的菜单同样分组：签出和新建、合并到当前
-/// 分支、推送、复制名字和删除，组之间有分隔线。
-pub(crate) fn tag_ops(index: usize, busy: bool) -> Vec<MenuEntry> {
+/// 分支、推送和网页（`web` 为假即远程没有网页时不列网页两项）、复制名字和删除，组之间有分隔线。
+pub(crate) fn tag_ops(index: usize, busy: bool, web: bool) -> Vec<MenuEntry> {
     let item = |op: Option<TagOp>| {
         let enabled = !busy || op.is_some_and(|op| !op.changes_repository());
         MenuEntry::Item(MenuCommand::PickerTag(op, index), enabled)
     };
-    vec![
+    let mut entries = vec![
         item(None),
         item(Some(TagOp::NewBranch)),
         MenuEntry::Separator,
         item(Some(TagOp::Merge)),
         MenuEntry::Separator,
         item(Some(TagOp::Push)),
+    ];
+    if web {
+        entries.extend([
+            item(Some(TagOp::OpenInBrowser)),
+            item(Some(TagOp::CopyWebLink)),
+        ]);
+    }
+    entries.extend([
         MenuEntry::Separator,
         item(Some(TagOp::CopyName)),
         item(Some(TagOp::Delete)),
         item(Some(TagOp::DeleteRemote)),
-    ]
+    ]);
+    entries
 }
 
 /// 第 `index` 条储藏的菜单：应用、应用并删除，分隔线，删除（删除先确认）。

@@ -112,6 +112,17 @@ impl WebRepo {
         format!("{}/{at}/{}", self.base, encode(branch))
     }
 
+    /// 标签 `tag` 的网页。
+    pub fn tag(&self, tag: &str) -> String {
+        let at = match self.forge {
+            Forge::GitHub => "releases/tag",
+            Forge::GitLab => "-/tags",
+            Forge::Bitbucket => "src",
+            Forge::Gitea => "src/tag",
+        };
+        format!("{}/{at}/{}", self.base, encode(tag))
+    }
+
     /// 版本 `rev` 中文件 `path`（仓库内的相对路径，以 `/` 分隔）的网页，定位到 `lines`
     /// （从 1 起的首行、末行，含末行）。
     pub fn file(&self, rev: WebRev, path: &str, lines: (usize, usize)) -> String {
@@ -159,4 +170,24 @@ fn encode(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::*;
+
+    #[test]
+    fn tag_pages_follow_each_forge() {
+        let repo = |forge| WebRepo {
+            forge,
+            base: "https://host/o/r".to_owned(),
+        };
+        assert_eq!(
+            repo(Forge::GitHub).tag("v1.0"),
+            "https://host/o/r/releases/tag/v1.0"
+        );
+        assert_eq!(repo(Forge::GitLab).tag("v1.0"), "https://host/o/r/-/tags/v1.0");
+        assert_eq!(repo(Forge::Gitea).tag("v1.0"), "https://host/o/r/src/tag/v1.0");
+        assert_eq!(repo(Forge::Bitbucket).tag("v1.0"), "https://host/o/r/src/v1.0");
+    }
 }

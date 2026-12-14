@@ -146,6 +146,11 @@ impl App {
             TagOp::DeleteRemote => {
                 self.confirm_log(LogConfirmed::DeleteTag(name, TagTarget::Remote));
             }
+            TagOp::OpenInBrowser | TagOp::CopyWebLink => {
+                if let Some(repo) = self.web_repo(None) {
+                    self.open_web_link(repo.tag(&name), op == TagOp::CopyWebLink);
+                }
+            }
         }
     }
 
