@@ -710,7 +710,7 @@ impl App {
             }
             _ => commit.summary.clone(),
         };
-        let abs = local_text(commit.time, commit.offset);
+        let abs = local_text(commit.time, shown_offset(commit));
         let rel = blame_time(commit, now);
         format!(
             "{message}\n{} · {abs} ({rel})\n{}",
@@ -749,13 +749,18 @@ pub(in crate::app::git) fn blame_label(commit: &BlameCommit) -> String {
         short(&commit.oid),
         commit.summary,
         commit.author,
-        local_text(commit.time, commit.offset)
+        local_text(commit.time, shown_offset(commit))
     )
 }
 
-/// 返回逐行追溯一栏显示的时间：今天、昨天、若干分钟前，或日期（按作者所在时区）。
+/// 返回逐行追溯一栏显示的时间：今天、昨天、若干分钟前，或日期（按本机时区）。
 pub(crate) fn blame_time(commit: &BlameCommit, now: i64) -> String {
-    display_at(commit.time + commit.offset, commit.time, now)
+    display_at(commit.time + shown_offset(commit), commit.time, now)
+}
+
+/// 逐行追溯显示时间用的时区：本机时区（提交那一刻的偏移），不用作者提交时所在的时区。
+pub(crate) fn shown_offset(commit: &BlameCommit) -> i64 {
+    crate::system::local_offset_at(commit.time)
 }
 
 /// 返回文本从 `old` 变为 `new` 后平移得到的逐行追溯。

@@ -452,6 +452,16 @@ pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
     )
 }
 
+/// 返回 Unix 秒 `secs` 那一刻本机时区与 UTC 的差（秒），夏令时按那一刻的规则算。
+pub fn local_offset_at(secs: i64) -> i64 {
+    let (y, mo, d, h, mi, s) = local_time_at(secs);
+    let local = days_from_civil(y.into(), mo.into(), d.into()) * 86_400
+        + i64::from(h) * 3600
+        + i64::from(mi) * 60
+        + i64::from(s);
+    local - secs
+}
+
 /// 返回 Unix 秒 `secs` 在本机时区的时间：年、月、日、时、分、秒。夏令时按那一刻的规则算。
 #[cfg(unix)]
 #[allow(unsafe_code)] // localtime_r

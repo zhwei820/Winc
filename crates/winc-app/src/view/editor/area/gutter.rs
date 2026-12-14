@@ -306,7 +306,8 @@ pub(in crate::view) fn draw_blame_cell(
         ui_text_small(frame, app, x + 14.0, band, text, color, clip);
         return;
     }
-    let date = crate::app::git::log::date_text(commit.time, commit.offset);
+    let date =
+        crate::app::git::log::date_text(commit.time, crate::app::git::blame::shown_offset(commit));
     // 作者从固定的列开始，按最宽的数字留出日期的位置。
     let date_w = frame.measure(Font::ui(app.fonts.ui_small), "0000/00/00");
     ui_text_small(frame, app, x + 14.0, band, &date, color, clip);

@@ -34,3 +34,13 @@ fn a_folder_in_a_wsl_distro_opens_a_terminal_inside_the_distro() {
     let (args, cwd) = windows_terminal(local, None);
     assert_eq!((args, cwd), (vec!["cmd.exe".to_owned()], Some(local)));
 }
+
+/// 本机时区的偏移：Unix 秒加上偏移按 UTC 换算，就是本机时区的时间。
+#[test]
+fn the_local_offset_turns_utc_into_local_time() {
+    let secs = 1_797_230_000;
+    let offset = local_offset_at(secs);
+    let (y, mo, d, h, mi, _) = local_time_at(secs);
+    let shifted = crate::app::git::log::local_text(secs, offset);
+    assert_eq!(shifted, format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}"));
+}
