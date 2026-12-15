@@ -1,6 +1,7 @@
 //! 提交视图的布局：标题行、分支行、更改列表、提交卡片各自的位置。
 
 use super::*;
+use crate::layout::PANEL_FIELD;
 
 /// 分支一组上面（标题、改动列表和提交卡片）至少留的高度（逻辑像素）。
 const UPPER_MIN: f32 = 220.0;
@@ -132,7 +133,15 @@ impl App {
         let history =
             (h > 0.0 && room >= DRAWER_CLOSED).then(|| Rect::new(panel.x, bottom - h, panel.w, h));
         let list_end = (history.or(worktrees).or(stashes)).map_or(above, |rect| rect.y);
-        let list = Rect::new(panel.x, list_y, panel.w, (list_end - list_y).max(0.0));
+        let mut list = Rect::new(panel.x, list_y, panel.w, (list_end - list_y).max(0.0));
+        // 过滤框占列表顶上一行，左右与分支行对齐。
+        let filter = (self.git.commit.filter.is_some() && list.h > 0.0).then(|| {
+            let row = (PANEL_FIELD + SIDEBAR_LIST_GAP).min(list.h);
+            let field = Rect::new(inner_x, list.y, inner_w, PANEL_FIELD.min(list.h));
+            list.y += row;
+            list.h -= row;
+            field
+        });
         CommitParts {
             header,
             tools,
@@ -151,6 +160,7 @@ impl App {
             stashes,
             worktrees,
             history,
+            filter,
             list,
             branches: None,
         }

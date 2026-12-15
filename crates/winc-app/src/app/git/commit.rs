@@ -30,10 +30,11 @@ use stash::STASH_GAP;
 pub(crate) use stash::StashLine;
 pub(crate) use strip::ActionStrip;
 mod drawer;
+mod filter;
 pub(crate) use drawer::*;
 mod worktrees;
-pub(crate) use worktrees::WorktreeLine;
 pub(crate) use generate::WorktreeCommit;
+pub(crate) use worktrees::WorktreeLine;
 mod into;
 mod last;
 mod menu;
@@ -708,7 +709,9 @@ pub(crate) struct CommitParts {
     pub worktrees: Option<Rect>,
     /// 提交历史一组，在改动列表和工作树之间；仓库没有提交时为 `None`。
     pub history: Option<Rect>,
-    /// 改动列表。
+    /// 改动列表上方的过滤框；关着时为 `None`。
+    pub filter: Option<Rect>,
+    /// 改动列表（有过滤框时在它下面）。
     pub list: Rect,
     /// 视图最下面的分支一组（整个侧栏宽，上沿一条分隔线），提交卡片在它上面；没有分支时为
     /// `None`。
@@ -908,6 +911,11 @@ pub(crate) struct CommitState {
     layout: u64,
     /// 排好的各行和它的缓存键，见 [`App::commit_rows`]。
     rows: RefCell<Option<(RowsKey, Rc<CommitRows>)>>,
+    /// 改动列表上方的过滤框；关着时为 `None`（见 `App::open_commit_filter`）。
+    pub(crate) filter: Option<TextField>,
+    /// 排列表时用的过滤文字（小写）；为空时不过滤。只经 [`CommitState::set_query`] 改，变化时
+    /// `layout` 加 1。
+    query: String,
     /// 列表滚动的距离（逻辑像素）。
     pub scroll: f32,
     /// 正在展开或收起的组、目录的动画。
@@ -1090,6 +1098,8 @@ impl Default for CommitState {
             collapsed_dirs: Default::default(),
             layout: 0,
             rows: RefCell::new(None),
+            filter: None,
+            query: String::new(),
             scroll: 0.0,
             motion: None,
             fold_motion: None,

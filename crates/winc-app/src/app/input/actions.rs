@@ -451,6 +451,10 @@ impl App {
                 self.git.log.filter.select_all();
                 self.request_redraw();
             }
+            // 改动列表中 `⌘F` 是改动列表的过滤框。
+            Find if matches!(self.focus, Focus::CommitList | Focus::CommitFilter) => {
+                self.open_commit_filter()
+            }
             // 文件树中 `⌘F` 是文件树的过滤框。
             Find if matches!(self.focus, Focus::Tree | Focus::TreeFilter) => {
                 self.open_tree_filter()

@@ -75,6 +75,7 @@ impl App {
     pub(in crate::app) fn on_key(&mut self, event: &KeyEvent) {
         self.key_pressed(event);
         self.settle_tree();
+        self.settle_commit_filter();
     }
 
     /// [`Self::on_key`] 中按键本身的处理。
@@ -253,6 +254,7 @@ impl App {
             | Focus::PluginInput => {}
             Focus::Tree => self.on_key_tree(&event.logical_key),
             Focus::TreeFilter => self.on_key_tree_filter(event, &base, cmd),
+            Focus::CommitFilter => self.on_key_commit_filter(event, &base, cmd),
             Focus::GlobalQuery
             | Focus::GlobalReplace
             | Focus::GlobalInclude

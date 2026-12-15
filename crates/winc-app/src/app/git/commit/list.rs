@@ -22,7 +22,7 @@ pub(crate) struct CommitOverflow {
 
 impl CommitRows {
     /// 返回文件在首选组中的可见行，该组不可见时取第一行。
-    fn file_row(&self, index: usize, preferred: Option<CommitGroup>) -> Option<usize> {
+    pub(super) fn file_row(&self, index: usize, preferred: Option<CommitGroup>) -> Option<usize> {
         let rows = self.file_rows.get(index)?;
         preferred
             .and_then(|group| rows[group.index()])

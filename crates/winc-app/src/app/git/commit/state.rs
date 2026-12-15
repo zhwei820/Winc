@@ -199,6 +199,25 @@ impl CommitState {
         self.flat
     }
 
+    /// 按 `text` 过滤列表（不区分大小写，匹配相对仓库根目录的路径）。
+    pub(crate) fn set_query(&mut self, text: &str) {
+        let query = text.to_lowercase();
+        if self.query != query {
+            self.query = query;
+            self.layout += 1;
+        }
+    }
+
+    /// 正在按文字过滤列表。
+    pub(crate) fn filtering(&self) -> bool {
+        !self.query.is_empty()
+    }
+
+    /// 相对仓库根目录的路径 `path` 是否留在过滤后的列表里。
+    pub(in crate::app::git) fn passes(&self, path: &Path) -> bool {
+        self.query.is_empty() || path.to_string_lossy().to_lowercase().contains(&self.query)
+    }
+
     /// 组 `group` 里的目录 `dir`（相对仓库根目录）是否收起。
     pub fn dir_collapsed(&self, group: CommitGroup, dir: &Path) -> bool {
         self.collapsed_dirs[group.index()].contains(dir)
@@ -367,6 +386,7 @@ impl CommitState {
                 .enumerate()
                 .filter(|(_, e)| group.holds(e, self.staging))
                 .map(|(i, e)| (i, e.path.strip_prefix(root).unwrap_or(&e.path)))
+                .filter(|(_, path)| self.passes(path))
                 .collect();
             if files.is_empty() {
                 continue;

@@ -114,3 +114,53 @@ fn a_refresh_during_a_fold_drops_the_outdated_rows() {
     paint(&mut app);
     assert!(app.git.commit.motion.is_none());
 }
+
+/// 改动列表中按「查找」打开过滤框，按相对路径过滤（不区分大小写）；清空并离开后关掉，列表复原。
+#[test]
+fn find_in_the_changes_list_filters_by_path() {
+    let Some((mut app, root)) = git_app("git-commit-filter", false) else {
+        return;
+    };
+    app.set_sidebar_view(SidebarView::Commit);
+    app.git_refresh();
+    paint(&mut app);
+    let listed = |app: &App| -> Vec<PathBuf> {
+        let status = app.git.status.as_ref().unwrap();
+        let rows = app.commit_rows();
+        let files = rows.files().map(|(_, i)| status.entries[i].path.clone());
+        files.collect()
+    };
+    let all = listed(&app);
+    assert!(
+        all.contains(&root.join("src/new.rs")) && all.len() >= 2,
+        "{all:?}"
+    );
+
+    app.focus = Focus::CommitList;
+    app.run_action(Action::Find);
+    assert_eq!(app.focus, Focus::CommitFilter);
+    let list_y = app.commit_parts().list.y;
+    assert!(
+        app.commit_parts()
+            .filter
+            .is_some_and(|f| f.bottom() <= list_y)
+    );
+
+    app.edit_field(|f| {
+        f.insert("NEW.rs");
+        true
+    });
+    assert_eq!(listed(&app), vec![root.join("src/new.rs")]);
+    paint(&mut app);
+
+    app.edit_field(|f| {
+        f.set_text("");
+        true
+    });
+    assert_eq!(listed(&app), all);
+    app.focus = Focus::CommitList;
+    app.settle_commit_filter();
+    assert!(app.git.commit.filter.is_none());
+    assert!(app.commit_parts().filter.is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}

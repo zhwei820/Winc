@@ -246,6 +246,10 @@ impl App {
                 let entries = status.entries.iter().enumerate();
                 let files: Vec<usize> = entries
                     .filter(|(_, e)| group.holds(e, staging))
+                    .filter(|(_, e)| {
+                        let path = e.path.strip_prefix(repo).unwrap_or(&e.path);
+                        self.git.commit.passes(path)
+                    })
                     .map(|(n, _)| n)
                     .collect();
                 if files.is_empty() {

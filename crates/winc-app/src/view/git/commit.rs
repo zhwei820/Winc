@@ -107,6 +107,22 @@ pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Opti
     }
     let mut hits = Vec::new();
     draw_header(app, frame, &parts, &mut hits);
+    if let Some(rect) = parts.filter
+        && let Some(mut field) = app.git.commit.filter.take()
+    {
+        let placeholder = t!("git-commit-filter-placeholder");
+        let base = app.palette.sidebar_bg;
+        draw_search_field(
+            app,
+            frame,
+            rect,
+            base,
+            &mut field,
+            Focus::CommitFilter,
+            placeholder,
+        );
+        app.git.commit.filter = Some(field);
+    }
     let animate = app.animate_commit_names();
     app.git.commit.names.begin_frame(animate);
     match (&app.git.status, &app.git.problem) {
@@ -119,6 +135,12 @@ pub(in crate::view) fn draw_commit(app: &mut App, frame: &mut Frame<'_>) -> Opti
         }
         (Some(status), _) if !status.entries.is_empty() => {
             draw_list(app, frame, &parts, status, &mut hits);
+            if app.git.commit.filtering()
+                && app.commit_rows().files().next().is_none()
+                && app.commit_other_rows().is_empty()
+            {
+                draw_note(app, frame, &parts, t!("git-commit-filter-none"), false);
+            }
         }
         // 当前仓库没有更改而其他仓库有内容可列：不画空状态，列出其他仓库。
         (Some(_), _) if !app.commit_other_rows().is_empty() => {

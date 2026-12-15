@@ -17,6 +17,7 @@ impl App {
         }
         self.mouse_pressed(button);
         self.settle_tree();
+        self.settle_commit_filter();
     }
 
     /// 鼠标下是否是一个一次性的按钮，其操作应在松开时才执行。
@@ -61,6 +62,7 @@ impl App {
         if self.target_at(px, py) == self.target_at(x, y) {
             self.mouse_pressed(MouseButton::Left);
             self.settle_tree();
+            self.settle_commit_filter();
         }
     }
 
