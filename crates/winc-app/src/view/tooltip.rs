@@ -223,7 +223,11 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
         Hover::TestRun(line) => match app.hits.test_runs.iter().find(|(_, l)| *l == line) {
             Some(&(button, _)) => (
                 button,
-                t!("terminal-run-test", name = app.test_name_at(line)?).to_owned(),
+                match app.test_name_at(line)? {
+                    (name, true) => t!("terminal-run-test-file", name = name),
+                    (name, false) => t!("terminal-run-test", name = name),
+                }
+                .to_owned(),
             ),
             None => return None,
         },

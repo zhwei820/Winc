@@ -300,6 +300,14 @@ fn go_test_file_runs_every_function_in_it() {
     assert!(test_fn::go_file_test_config("package app\n", path, folder).is_none());
 }
 
+/// Go：文件中有测试时 `package` 行有一项运行整个文件，没有测试时没有。
+#[test]
+fn go_package_line_runs_the_whole_file() {
+    let text = "// Code generated.\n\npackage core\n\nfunc TestA(t *testing.T) {}\n";
+    assert_eq!(test_fn::go_file_entry_line(text), Some(2));
+    assert_eq!(test_fn::go_file_entry_line("package core\n\nfunc helper() {}\n"), None);
+}
+
 /// Rust：测试属性下面的函数，带上文件内的 `mod` 路径；`#[ignore]` 写在前后都算，`mod` 结束后不再计入。
 #[test]
 fn rust_test_functions_carry_inline_module_path() {

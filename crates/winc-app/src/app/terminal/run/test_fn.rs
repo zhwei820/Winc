@@ -1,7 +1,7 @@
 //! 在终端中运行单个测试函数：Go 的 `_test.go` 文件中的 `TestXxx`（以及 `Benchmark`、`Fuzz`、
 //! `Example`），Rust 文件中带 `#[test]`（或 `#[tokio::test]` 这类 `…::test`）的函数。行号栏在这些
 //! 函数的那一行显示运行按钮，点击后按文件拼出只跑这一个测试的命令，交给运行配置的启动流程。Go 的
-//! 测试文件还可以用「运行当前文件」整个运行（见 `script`）。
+//! 测试文件还可以在 `package` 那一行的按钮或「运行当前文件」整个运行（见 `script`）。
 //!
 //! 按行文本识别，不做语法分析：多行的属性、字符串里的 `mod x {` 会认错，认错时测试不会运行（过滤
 //! 不到），不会运行别的东西。运行是用户对这个函数明确的操作，与运行脚本一样不再询问。
@@ -38,6 +38,8 @@ pub(crate) struct TestFn {
     bench: bool,
     /// Rust 带 `#[ignore]`：要加 `--include-ignored` 才会运行。
     ignored: bool,
+    /// Go 的 `package` 行：运行整个文件，`name` 为空。
+    pub file: bool,
 }
 
 /// 各文档的测试函数：（计算时文档的版本号，测试函数）；文档内容变化后重新计算。
@@ -127,6 +129,25 @@ fn rust_mod_open(line: &str) -> Option<&str> {
     (!name.is_empty() && ident_end(name) == name.len()).then_some(name)
 }
 
+/// Go：文件中有测试时，在 `package` 行加一项运行整个文件。
+fn add_go_file_entry(found: &mut Vec<TestFn>, package: Option<usize>) {
+    let Some(line) = package.filter(|_| !found.is_empty()) else {
+        return;
+    };
+    let at = found.partition_point(|t| t.line < line);
+    found.insert(
+        at,
+        TestFn {
+            line,
+            name: String::new(),
+            module: String::new(),
+            bench: false,
+            ignored: false,
+            file: true,
+        },
+    );
+}
+
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
@@ -138,11 +159,16 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
     let mut mods: Vec<(usize, String)> = Vec::new();
     // Rust：紧挨着的上面几行属性中有没有测试属性、`#[ignore]`。
     let (mut is_test, mut ignored) = (false, false);
+    // Go：`package` 子句所在的行。
+    let mut package = None;
     for (index, line) in text.lines().enumerate() {
         let line = line.to_string();
         let line = line.trim_end();
         match lang {
             Lang::Go => {
+                if package.is_none() && line.starts_with("package ") {
+                    package = Some(index);
+                }
                 if let Some((name, bench)) = go_test(line) {
                     found.push(TestFn {
                         line: index,
@@ -150,6 +176,7 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
                         module: String::new(),
                         bench,
                         ignored: false,
+                        file: false,
                     });
                 }
             }
@@ -181,10 +208,14 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
                         module: module.collect::<Vec<_>>().join("::"),
                         bench: false,
                         ignored,
+                        file: false,
                     });
                 }
             }
         }
+    }
+    if lang == Lang::Go {
+        add_go_file_entry(&mut found, package);
     }
     found
 }
@@ -202,7 +233,7 @@ fn cwd_in(dir: &Path, folder: &Path) -> Option<String> {
 /// 结果。`go test` 不能按文件挑选测试，跑整个文件时按函数名列出。没有测试时为 `None`。
 fn go_config(tests: &[TestFn], name: String, path: &Path, folder: &Path) -> Option<RunConfig> {
     let pattern = |bench: bool| {
-        let names: Vec<&str> = (tests.iter().filter(|t| t.bench == bench))
+        let names: Vec<&str> = (tests.iter().filter(|t| !t.file && t.bench == bench))
             .map(|t| t.name.as_str())
             .collect();
         match names.as_slice() {
@@ -340,11 +371,16 @@ impl App {
         Some(found)
     }
 
-    /// 当前文档第 `line` 行的测试函数名，供按钮的提示使用。
-    pub(crate) fn test_name_at(&self, line: usize) -> Option<String> {
-        let tests = self.test_fns(self.editor.active()?)?;
+    /// 当前文档第 `line` 行按钮的提示：（测试函数名或运行整个文件时的文件名，是否运行整个文件）。
+    pub(crate) fn test_name_at(&self, line: usize) -> Option<(String, bool)> {
+        let doc = self.editor.active()?;
+        let tests = self.test_fns(doc)?;
         let test = tests.iter().find(|t| t.line == line)?;
-        Some(test.name.clone())
+        if test.file {
+            let name = doc.path.as_deref()?.file_name()?.to_string_lossy();
+            return Some((name.into_owned(), true));
+        }
+        Some((test.name.clone(), false))
     }
 
     /// 在终端中运行当前文档第 `line` 行的测试函数：文件有未保存的修改时先保存，保存不了就不运行。
@@ -364,6 +400,10 @@ impl App {
         let ws = self.editor.workspace.as_ref();
         let folder = ws.and_then(|ws| ws.folder_of(&path)).unwrap_or(root);
         let config = match lang_of(&path) {
+            Some(Lang::Go) if test.file => path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .and_then(|name| go_config(&tests, name, &path, folder)),
             Some(Lang::Go) => {
                 go_config(std::slice::from_ref(test), test.name.clone(), &path, folder)
             }
@@ -421,15 +461,24 @@ impl App {
     }
 }
 
-/// 测试用：识别文本 `text` 中的测试函数。
+/// 测试用：识别文本 `text` 中的测试函数，不含运行整个文件的那一项。
 #[cfg(test)]
 pub(super) fn tests_in(file: &str, text: &str) -> Vec<(usize, String, String, bool, bool)> {
     let lang = lang_of(Path::new(file)).expect("测试文件");
     let found = find_tests(lang, &Rope::from_str(text));
-    let found = found.into_iter();
+    let found = found.into_iter().filter(|t| !t.file);
     found
         .map(|t| (t.line, t.name, t.module, t.bench, t.ignored))
         .collect()
+}
+
+/// 测试用：Go 文件中运行整个文件那一项所在的行。
+#[cfg(test)]
+pub(super) fn go_file_entry_line(text: &str) -> Option<usize> {
+    let found = find_tests(Lang::Go, &Rope::from_str(text));
+    let file = found.iter().position(|t| t.file)?;
+    assert_eq!(found.iter().filter(|t| t.file).count(), 1);
+    Some(found[file].line)
 }
 
 /// 测试用：Go 文件中第一个测试的运行配置。
@@ -437,7 +486,7 @@ pub(super) fn tests_in(file: &str, text: &str) -> Vec<(usize, String, String, bo
 pub(super) fn go_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
     let test = find_tests(Lang::Go, &Rope::from_str(text))
         .into_iter()
-        .next()?;
+        .find(|t| !t.file)?;
     go_config(std::slice::from_ref(&test), test.name.clone(), path, folder)
 }
 
