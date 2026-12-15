@@ -420,6 +420,7 @@ impl App {
             config,
             plugin: None,
             detected: false,
+            install: None,
         };
         let (id, dirty) = (doc.id, doc.is_dirty());
         if dirty && !self.write_document(id, None, true) {
@@ -457,6 +458,7 @@ impl App {
             config: go_config(&tests, name, path, folder)?,
             plugin: None,
             detected: false,
+            install: None,
         })
     }
 }

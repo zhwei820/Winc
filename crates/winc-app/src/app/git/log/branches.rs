@@ -113,11 +113,7 @@ impl App {
 
     /// 按搜索文字 `text` 排出分支、标签各行。按引用版本号和搜索词缓存在 `cache` 里，命中时仅递增
     /// `Rc` 引用计数。
-    fn ref_rows(
-        &self,
-        text: &str,
-        cache: &std::cell::RefCell<BranchRowsCache>,
-    ) -> Rc<[BranchRow]> {
+    fn ref_rows(&self, text: &str, cache: &std::cell::RefCell<BranchRowsCache>) -> Rc<[BranchRow]> {
         let git = &self.git;
         let query = crate::app::input::palette::needle(text);
         let mut cache = cache.borrow_mut();

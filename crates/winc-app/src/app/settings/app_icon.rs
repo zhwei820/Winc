@@ -114,7 +114,7 @@ impl App {
             window.set_window_icon(small);
             window.set_taskbar_icon(taskbar);
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         if let Some(window) = &self.window.handle {
             let icon = if default {
                 crate::app::lifecycle::window_icon::window_icon()
@@ -123,7 +123,7 @@ impl App {
             };
             window.set_window_icon(icon);
         }
-        #[cfg(not(any(target_os = "macos", windows, unix)))]
+        #[cfg(any(target_os = "android", not(any(target_os = "macos", windows, unix))))]
         let _ = default;
     }
 }

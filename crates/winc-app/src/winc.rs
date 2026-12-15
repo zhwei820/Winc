@@ -8,8 +8,8 @@
 mod plugin_runs;
 mod plugin_watch;
 mod quit;
-mod sol_price;
 mod settings;
+mod sol_price;
 pub use settings::{EditorRequest, LspSettingsAction};
 mod theme_watch;
 
