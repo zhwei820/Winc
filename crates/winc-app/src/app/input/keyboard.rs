@@ -10,10 +10,10 @@ pub use ime::ImeState;
 
 use std::time::Instant;
 
-use winit::event::{ElementState, KeyEvent};
-use winit::keyboard::{Key, KeyLocation, NamedKey, PhysicalKey};
 #[cfg(target_os = "android")]
 use crate::android::KeyEventExtModifierSupplement;
+use winit::event::{ElementState, KeyEvent};
+use winit::keyboard::{Key, KeyLocation, NamedKey, PhysicalKey};
 #[cfg(not(target_os = "android"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 

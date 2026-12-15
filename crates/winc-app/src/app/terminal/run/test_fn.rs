@@ -1,6 +1,7 @@
 //! 在终端中运行单个测试函数：Go 的 `_test.go` 文件中的 `TestXxx`（以及 `Benchmark`、`Fuzz`、
 //! `Example`），Rust 文件中带 `#[test]`（或 `#[tokio::test]` 这类 `…::test`）的函数。行号栏在这些
-//! 函数的那一行显示运行按钮，点击后按文件拼出只跑这一个测试的命令，交给运行配置的启动流程。
+//! 函数的那一行显示运行按钮，点击后按文件拼出只跑这一个测试的命令，交给运行配置的启动流程。Go 的
+//! 测试文件还可以用「运行当前文件」整个运行（见 `script`）。
 //!
 //! 按行文本识别，不做语法分析：多行的属性、字符串里的 `mod x {` 会认错，认错时测试不会运行（过滤
 //! 不到），不会运行别的东西。运行是用户对这个函数明确的操作，与运行脚本一样不再询问。
@@ -197,21 +198,40 @@ fn cwd_in(dir: &Path, folder: &Path) -> Option<String> {
     }
 }
 
-/// Go：在测试文件所在的包目录中运行 `go test`，只跑这一个函数；`-count=1` 不用缓存的结果。
-fn go_config(test: &TestFn, path: &Path, folder: &Path) -> Option<RunConfig> {
-    let pattern = format!("^{}$", test.name);
-    let args = if test.bench {
-        vec!["-run".into(), "^$".into(), "-bench".into(), pattern, ".".into()]
-    } else {
-        vec!["-run".into(), pattern, ".".into()]
+/// Go：在测试文件所在的包目录中运行 `go test`，只跑 `tests` 这几个函数；`-count=1` 不用缓存的
+/// 结果。`go test` 不能按文件挑选测试，跑整个文件时按函数名列出。没有测试时为 `None`。
+fn go_config(tests: &[TestFn], name: String, path: &Path, folder: &Path) -> Option<RunConfig> {
+    let pattern = |bench: bool| {
+        let names: Vec<&str> = (tests.iter().filter(|t| t.bench == bench))
+            .map(|t| t.name.as_str())
+            .collect();
+        match names.as_slice() {
+            [] => None,
+            [one] => Some(format!("^{one}$")),
+            _ => Some(format!("^({})$", names.join("|"))),
+        }
     };
+    let (run, bench) = (pattern(false), pattern(true));
+    if run.is_none() && bench.is_none() {
+        return None;
+    }
+    let mut args = vec!["-run".into(), run.unwrap_or_else(|| "^$".into())];
+    if let Some(bench) = bench {
+        args.extend(["-bench".into(), bench]);
+    }
+    args.push(".".into());
     Some(RunConfig {
-        name: test.name.clone(),
+        name,
         command: "go test -v -count=1".into(),
         args,
         cwd: cwd_in(path.parent()?, folder),
         env: Vec::new(),
     })
+}
+
+/// 文件 `path` 是不是 Go 的测试文件。
+pub(super) fn is_go_test_file(path: &Path) -> bool {
+    lang_of(path) == Some(Lang::Go)
 }
 
 /// Rust：从文件向上找到声明了 `[package]` 的 `Cargo.toml`，返回包的目录（跳过只有
@@ -252,10 +272,7 @@ fn rust_target(rel: &Path, has_lib: bool) -> Option<(Vec<String>, Vec<String>)> 
             modules(rest, &["main.rs"]),
         )),
         ["src", "main.rs"] if has_lib => None,
-        ["src", rest @ ..] if has_lib => Some((
-            vec!["--lib".into()],
-            modules(rest, &["lib.rs"]),
-        )),
+        ["src", rest @ ..] if has_lib => Some((vec!["--lib".into()], modules(rest, &["lib.rs"]))),
         // 只有 `main.rs` 的包：只有一个二进制目标，不用指定。
         ["src", rest @ ..] => Some((Vec::new(), modules(rest, &["main.rs"]))),
         ["tests", file] => Some((vec!["--test".into(), stem(file)], Vec::new())),
@@ -272,9 +289,19 @@ fn rust_config(test: &TestFn, path: &Path, folder: &Path) -> Option<RunConfig> {
     let package = package_dir(path)?;
     let has_lib = winc_backend::fs::is_file(package.join("src").join("lib.rs"));
     let (mut args, mut filter) = rust_target(path.strip_prefix(package).ok()?, has_lib)?;
-    filter.extend(test.module.split("::").filter(|m| !m.is_empty()).map(str::to_owned));
+    filter.extend(
+        test.module
+            .split("::")
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned),
+    );
     filter.push(test.name.clone());
-    args.extend(["--".into(), filter.join("::"), "--exact".into(), "--nocapture".into()]);
+    args.extend([
+        "--".into(),
+        filter.join("::"),
+        "--exact".into(),
+        "--nocapture".into(),
+    ]);
     if test.ignored {
         args.push("--include-ignored".into());
     }
@@ -295,7 +322,9 @@ impl App {
         let path = doc.path.as_deref()?;
         let lang = lang_of(path)?;
         let root = self.editor.root()?;
-        if !self.terminal_enabled() || winc_backend::is_remote(path) || winc_backend::is_remote(root)
+        if !self.terminal_enabled()
+            || winc_backend::is_remote(path)
+            || winc_backend::is_remote(root)
         {
             return None;
         }
@@ -335,7 +364,9 @@ impl App {
         let ws = self.editor.workspace.as_ref();
         let folder = ws.and_then(|ws| ws.folder_of(&path)).unwrap_or(root);
         let config = match lang_of(&path) {
-            Some(Lang::Go) => go_config(test, &path, folder),
+            Some(Lang::Go) => {
+                go_config(std::slice::from_ref(test), test.name.clone(), &path, folder)
+            }
             Some(Lang::Rust) => rust_config(test, &path, folder),
             None => None,
         };
@@ -358,6 +389,38 @@ impl App {
     }
 }
 
+impl App {
+    /// 在终端中运行 Go 测试文件 `path` 中全部测试的配置：文件开着时按标签的内容找测试，否则读
+    /// 磁盘上的文件。终端关着、文件在远端主机上或文件中没有测试时为 `None`。
+    pub(super) fn go_file_run(&self, path: &Path) -> Option<RunEntry> {
+        let root = self.editor.root()?;
+        if !self.terminal_enabled()
+            || winc_backend::is_remote(path)
+            || winc_backend::is_remote(root)
+        {
+            return None;
+        }
+        let file = self.editor.document_path(path);
+        let mut docs = self.editor.documents.iter();
+        let tests: Rc<[TestFn]> = match docs.find(|doc| doc.path.as_deref() == Some(&*file)) {
+            Some(doc) => self.test_fns(doc)?,
+            None => {
+                let text = winc_backend::fs::read_to_string(path).ok()?;
+                find_tests(Lang::Go, &Rope::from_str(&text)).into()
+            }
+        };
+        let ws = self.editor.workspace.as_ref();
+        let folder = ws.and_then(|ws| ws.folder_of(path)).unwrap_or(root);
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        Some(RunEntry {
+            folder: folder.to_path_buf(),
+            config: go_config(&tests, name, path, folder)?,
+            plugin: None,
+            detected: false,
+        })
+    }
+}
+
 /// 测试用：识别文本 `text` 中的测试函数。
 #[cfg(test)]
 pub(super) fn tests_in(file: &str, text: &str) -> Vec<(usize, String, String, bool, bool)> {
@@ -372,8 +435,17 @@ pub(super) fn tests_in(file: &str, text: &str) -> Vec<(usize, String, String, bo
 /// 测试用：Go 文件中第一个测试的运行配置。
 #[cfg(test)]
 pub(super) fn go_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
-    let test = find_tests(Lang::Go, &Rope::from_str(text)).into_iter().next()?;
-    go_config(&test, path, folder)
+    let test = find_tests(Lang::Go, &Rope::from_str(text))
+        .into_iter()
+        .next()?;
+    go_config(std::slice::from_ref(&test), test.name.clone(), path, folder)
+}
+
+/// 测试用：运行 Go 文件中全部测试的配置。
+#[cfg(test)]
+pub(super) fn go_file_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
+    let tests = find_tests(Lang::Go, &Rope::from_str(text));
+    go_config(&tests, "a_test.go".into(), path, folder)
 }
 
 /// 测试用：见 [`rust_target`]。
@@ -385,6 +457,8 @@ pub(super) fn rust_target_of(rel: &str, has_lib: bool) -> Option<(Vec<String>, V
 /// 测试用：Rust 文件中第一个测试的运行配置。
 #[cfg(test)]
 pub(super) fn rust_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
-    let test = find_tests(Lang::Rust, &Rope::from_str(text)).into_iter().next()?;
+    let test = find_tests(Lang::Rust, &Rope::from_str(text))
+        .into_iter()
+        .next()?;
     rust_config(&test, path, folder)
 }

@@ -268,7 +268,36 @@ fn go_test_runs_one_function_in_its_package() {
     assert_eq!(config.args, ["-run", "^TestA$", "."]);
     assert_eq!(config.cwd.as_deref(), Some("application"));
     let bench = test_fn::go_test_config("func BenchmarkA(b *testing.B) {}\n", path, folder);
-    assert_eq!(bench.unwrap().args, ["-run", "^$", "-bench", "^BenchmarkA$", "."]);
+    assert_eq!(
+        bench.unwrap().args,
+        ["-run", "^$", "-bench", "^BenchmarkA$", "."]
+    );
+}
+
+/// Go：整个文件按函数名列出全部测试，基准测试另用 `-bench`；只有基准测试时不跑普通测试，没有
+/// 测试时不能运行。
+#[test]
+fn go_test_file_runs_every_function_in_it() {
+    let folder = Path::new("/repo");
+    let path = Path::new("/repo/app/a_test.go");
+    let text = "func TestA(t *testing.T) {}\n\
+        func helper() {}\n\
+        func TestB(t *testing.T) {}\n\
+        func BenchmarkC(b *testing.B) {}\n";
+    let config = test_fn::go_file_test_config(text, path, folder).unwrap();
+    assert_eq!(config.name, "a_test.go");
+    assert_eq!(
+        config.args,
+        ["-run", "^(TestA|TestB)$", "-bench", "^BenchmarkC$", "."]
+    );
+    assert_eq!(config.cwd.as_deref(), Some("app"));
+    let benches = "func BenchmarkC(b *testing.B) {}\nfunc BenchmarkD(b *testing.B) {}\n";
+    let config = test_fn::go_file_test_config(benches, path, folder).unwrap();
+    assert_eq!(
+        config.args,
+        ["-run", "^$", "-bench", "^(BenchmarkC|BenchmarkD)$", "."]
+    );
+    assert!(test_fn::go_file_test_config("package app\n", path, folder).is_none());
 }
 
 /// Rust：测试属性下面的函数，带上文件内的 `mod` 路径；`#[ignore]` 写在前后都算，`mod` 结束后不再计入。
@@ -313,9 +342,15 @@ fn rust_target_follows_cargo_layout() {
     let strings = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     assert_eq!(
         target("src/app/terminal/run/tests.rs", true),
-        Some((strings(&["--lib"]), strings(&["app", "terminal", "run", "tests"])))
+        Some((
+            strings(&["--lib"]),
+            strings(&["app", "terminal", "run", "tests"])
+        ))
     );
-    assert_eq!(target("src/lib.rs", true), Some((strings(&["--lib"]), vec![])));
+    assert_eq!(
+        target("src/lib.rs", true),
+        Some((strings(&["--lib"]), vec![]))
+    );
     assert_eq!(
         target("src/run/mod.rs", true),
         Some((strings(&["--lib"]), strings(&["run"])))
@@ -339,7 +374,11 @@ fn rust_test_runs_exact_path_in_its_package() {
     let dir = std::env::temp_dir().join(format!("winc-test-fn-{}", std::process::id()));
     let package = dir.join("crates/core");
     std::fs::create_dir_all(package.join("src/run")).unwrap();
-    std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n").unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\n",
+    )
+    .unwrap();
     std::fs::write(package.join("Cargo.toml"), "[package]\nname = \"core\"\n").unwrap();
     std::fs::write(package.join("src/lib.rs"), "").unwrap();
     let path = package.join("src/run/tests.rs");
@@ -348,7 +387,14 @@ fn rust_test_runs_exact_path_in_its_package() {
     assert_eq!(config.command, "cargo test");
     assert_eq!(
         config.args,
-        ["--lib", "--", "run::tests::inner::slow", "--exact", "--nocapture", "--include-ignored"]
+        [
+            "--lib",
+            "--",
+            "run::tests::inner::slow",
+            "--exact",
+            "--nocapture",
+            "--include-ignored"
+        ]
     );
     assert_eq!(config.cwd.as_deref(), Some("crates/core"));
     let _ = std::fs::remove_dir_all(&dir);

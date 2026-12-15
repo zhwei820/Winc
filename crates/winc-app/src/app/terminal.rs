@@ -41,10 +41,10 @@ use helper::*;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use winit::event::{ElementState, KeyEvent};
-use winit::keyboard::{Key, NamedKey};
 #[cfg(target_os = "android")]
 use crate::android::KeyEventExtModifierSupplement;
+use winit::event::{ElementState, KeyEvent};
+use winit::keyboard::{Key, NamedKey};
 #[cfg(not(target_os = "android"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 

@@ -50,7 +50,10 @@ enum Purpose {
     /// 把远端的目录加入项目（见 [`App::browse_remote_to_add`]）。
     Add,
     /// 选本机的目录，交给面板种类 `Pick` 原来的流程（见 [`App::browse_local_folders`]）。
-    #[cfg_attr(not(all(unix, not(any(target_os = "macos", target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(
+        not(all(unix, not(any(target_os = "macos", target_os = "android")))),
+        allow(dead_code)
+    )]
     Pick(Pick),
 }
 

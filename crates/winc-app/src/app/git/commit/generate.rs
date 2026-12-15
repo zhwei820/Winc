@@ -123,8 +123,13 @@ impl Setup {
         changes: &str,
         cancel: &Cancel,
     ) -> Result<String, (String, bool)> {
-        let (system, input) =
-            request(self.template.as_deref(), self.language, branch, subjects, changes);
+        let (system, input) = request(
+            self.template.as_deref(),
+            self.language,
+            branch,
+            subjects,
+            changes,
+        );
         // 以本应用的名称和版本表明客户端；`ai.headers` 中的同名请求头优先。
         let mut curl = crate::web::curl();
         curl.args(["--user-agent", &format!("Winc/{}", winc_version::VERSION)]);

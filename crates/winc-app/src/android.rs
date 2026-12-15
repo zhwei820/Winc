@@ -161,7 +161,9 @@ pub(crate) mod ime {
     pub(crate) fn poll() -> Vec<Ime> {
         let app = super::app();
         let state = app.text_input_state();
-        let mut preedit = PREEDIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut preedit = PREEDIT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (events, reset) = step(&state, &mut preedit);
         if let Some(reset) = reset {
             app.set_text_input_state(reset);
@@ -248,7 +250,9 @@ pub(crate) fn system_theme() -> winit::window::Theme {
 pub(crate) fn system_theme_change() -> Option<winit::window::Theme> {
     static LAST: std::sync::Mutex<Option<winit::window::Theme>> = std::sync::Mutex::new(None);
     let theme = system_theme();
-    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let changed = last.is_some_and(|last| last != theme);
     *last = Some(theme);
     changed.then_some(theme)

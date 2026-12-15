@@ -218,10 +218,16 @@ pub enum UserEvent {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateState(crate::winc::UpdateState),
     /// X11、Wayland 上系统的深浅色外观变了，交给每个窗口（见 `crate::color_scheme`）。
-    #[cfg_attr(not(all(unix, not(any(target_os = "macos", target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(
+        not(all(unix, not(any(target_os = "macos", target_os = "android")))),
+        allow(dead_code)
+    )]
     SystemThemeChanged(Theme),
     /// Linux 上桌面的窗口按钮排布变了，参数是新的排布（见 `crate::gnome`）。
-    #[cfg_attr(not(all(unix, not(any(target_os = "macos", target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(
+        not(all(unix, not(any(target_os = "macos", target_os = "android")))),
+        allow(dead_code)
+    )]
     WindowControlsChanged(WindowControls),
     /// 后台读取主题目录的开始时刻、主题列表和读取中遇到的问题。
     ThemesLoaded(Instant, Box<(Themes, Vec<String>)>),

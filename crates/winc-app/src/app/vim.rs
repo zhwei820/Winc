@@ -19,14 +19,14 @@ use winc_editor::{Command, Document, DocumentId, ModalPattern};
 use winc_i18n::t;
 use winc_vim::{Clipboard, Input, Message, Mode, Place, Prompt, Query, Shared, Vim, VisualKind};
 
+#[cfg(target_os = "android")]
+use crate::android::KeyEventExtModifierSupplement;
 pub(in crate::app) use command::VimFind;
 pub(crate) use command::VimList;
 use host::{Clip, Deferred, DocHost, View, visible_lines};
 use preview::{PreviewView, preview_row};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
-#[cfg(target_os = "android")]
-use crate::android::KeyEventExtModifierSupplement;
 #[cfg(not(target_os = "android"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 

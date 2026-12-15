@@ -622,7 +622,11 @@ const NARROW_MARGIN: f32 = 8.0;
 /// 返回设置卡片在窗口 `window` 中的位置：从中央移动 `offset`，四周至少留出 `SETTINGS_MARGIN`
 /// （窄窗口中为 `NARROW_MARGIN`）。
 pub fn settings_card(window: Rect, (dx, dy): (f32, f32)) -> Rect {
-    let margin = if window.w < NARROW { NARROW_MARGIN } else { SETTINGS_MARGIN };
+    let margin = if window.w < NARROW {
+        NARROW_MARGIN
+    } else {
+        SETTINGS_MARGIN
+    };
     let w = SETTINGS_W.min(window.w - margin * 2.0).max(0.0);
     let h = SETTINGS_H.min(window.h - margin * 2.0).max(0.0);
     // 窗口过小时上下限颠倒，以下限为准，不用 `clamp`。

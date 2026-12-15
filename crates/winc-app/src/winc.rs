@@ -1524,7 +1524,9 @@ impl ApplicationHandler<Envelope> for Winc {
         // 输入法的文字改变时 GameActivity 唤醒事件循环，但 winit 不转交：在这里读出来交给当前窗口。
         #[cfg(target_os = "android")]
         {
-            let id = self.active_key().and_then(|key| self.by_key(key)?.window_id());
+            let id = self
+                .active_key()
+                .and_then(|key| self.by_key(key)?.window_id());
             for ime in crate::android::ime::poll() {
                 if let Some(id) = id {
                     self.window_event(event_loop, id, WindowEvent::Ime(ime));
