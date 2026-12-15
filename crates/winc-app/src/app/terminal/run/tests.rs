@@ -230,3 +230,126 @@ fn python_scripts_use_the_project_tool_or_environment() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Go：只认行首的 `TestXxx`、`BenchmarkXxx`、`FuzzXxx`、`ExampleXxx`；方法、`Testify` 这类名字不是测试。
+#[test]
+fn go_test_functions_are_found_by_go_test_rules() {
+    let text = "package app\n\
+        func TestSelects(t *testing.T) {}\n\
+        func Testify(t *testing.T) {}\n\
+        func (s *Suite) TestMethod(t *testing.T) {}\n\
+        func Test(t *testing.T) {}\n\
+        func BenchmarkSum(b *testing.B) {}\n\
+        func FuzzParse(f *testing.F) {}\n\
+        func Example_suffix() {}\n\
+        func helper() {}\n";
+    let names: Vec<_> = (test_fn::tests_in("a_test.go", text).into_iter())
+        .map(|(line, name, _, bench, _)| (line, name, bench))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (1, "TestSelects".into(), false),
+            (4, "Test".into(), false),
+            (5, "BenchmarkSum".into(), true),
+            (6, "FuzzParse".into(), false),
+            (7, "Example_suffix".into(), false),
+        ]
+    );
+}
+
+/// Go：在包目录中只跑这一个函数，基准测试用 `-bench` 且不跑普通测试。
+#[test]
+fn go_test_runs_one_function_in_its_package() {
+    let folder = Path::new("/repo");
+    let path = Path::new("/repo/application/renew_test.go");
+    let config = test_fn::go_test_config("func TestA(t *testing.T) {}\n", path, folder).unwrap();
+    assert_eq!(config.command, "go test -v -count=1");
+    assert_eq!(config.args, ["-run", "^TestA$", "."]);
+    assert_eq!(config.cwd.as_deref(), Some("application"));
+    let bench = test_fn::go_test_config("func BenchmarkA(b *testing.B) {}\n", path, folder);
+    assert_eq!(bench.unwrap().args, ["-run", "^$", "-bench", "^BenchmarkA$", "."]);
+}
+
+/// Rust：测试属性下面的函数，带上文件内的 `mod` 路径；`#[ignore]` 写在前后都算，`mod` 结束后不再计入。
+#[test]
+fn rust_test_functions_carry_inline_module_path() {
+    let text = "fn plain() {}\n\
+        #[cfg(test)]\n\
+        mod tests {\n\
+        \x20   #[test]\n\
+        \x20   fn one() {}\n\
+        \n\
+        \x20   mod nested {\n\
+        \x20       #[ignore]\n\
+        \x20       #[tokio::test(flavor = \"multi_thread\")]\n\
+        \x20       async fn two() {}\n\
+        \x20   }\n\
+        \x20   #[test]\n\
+        \x20   #[ignore = \"slow\"]\n\
+        \x20   pub(crate) fn three() {}\n\
+        \x20   #[derive(Debug)]\n\
+        \x20   struct NotATest;\n\
+        \x20   fn helper() {}\n\
+        }\n\
+        #[test]\n\
+        fn top() {}\n";
+    let found = test_fn::tests_in("a.rs", text);
+    assert_eq!(
+        found,
+        [
+            (4, "one".into(), "tests".into(), false, false),
+            (9, "two".into(), "tests::nested".into(), false, true),
+            (13, "three".into(), "tests".into(), false, true),
+            (19, "top".into(), String::new(), false, false),
+        ]
+    );
+}
+
+/// Rust：文件属于哪个编译目标、在目标中的模块路径。
+#[test]
+fn rust_target_follows_cargo_layout() {
+    let target = |rel, lib| test_fn::rust_target_of(rel, lib);
+    let strings = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        target("src/app/terminal/run/tests.rs", true),
+        Some((strings(&["--lib"]), strings(&["app", "terminal", "run", "tests"])))
+    );
+    assert_eq!(target("src/lib.rs", true), Some((strings(&["--lib"]), vec![])));
+    assert_eq!(
+        target("src/run/mod.rs", true),
+        Some((strings(&["--lib"]), strings(&["run"])))
+    );
+    assert_eq!(target("src/main.rs", false), Some((vec![], vec![])));
+    assert_eq!(target("src/main.rs", true), None);
+    assert_eq!(
+        target("src/bin/tool.rs", true),
+        Some((strings(&["--bin", "tool"]), vec![]))
+    );
+    assert_eq!(
+        target("tests/api.rs", true),
+        Some((strings(&["--test", "api"]), vec![]))
+    );
+    assert_eq!(target("benches/speed.rs", true), None);
+}
+
+/// Rust：在包目录中按完整路径精确运行一个测试，带 `#[ignore]` 的也运行。
+#[test]
+fn rust_test_runs_exact_path_in_its_package() {
+    let dir = std::env::temp_dir().join(format!("winc-test-fn-{}", std::process::id()));
+    let package = dir.join("crates/core");
+    std::fs::create_dir_all(package.join("src/run")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n").unwrap();
+    std::fs::write(package.join("Cargo.toml"), "[package]\nname = \"core\"\n").unwrap();
+    std::fs::write(package.join("src/lib.rs"), "").unwrap();
+    let path = package.join("src/run/tests.rs");
+    let text = "mod inner {\n    #[test]\n    #[ignore]\n    fn slow() {}\n}\n";
+    let config = test_fn::rust_test_config(text, &path, &dir).unwrap();
+    assert_eq!(config.command, "cargo test");
+    assert_eq!(
+        config.args,
+        ["--lib", "--", "run::tests::inner::slow", "--exact", "--nocapture", "--include-ignored"]
+    );
+    assert_eq!(config.cwd.as_deref(), Some("crates/core"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
