@@ -312,6 +312,7 @@ impl App {
             detail: format!("{} · {}", commit.author, commit.local),
             files: files.clone(),
             spans: Vec::new(),
+            from_branches: true,
         };
         self.diff.land = None;
         self.load_log_diff(Arc::new(source), file);

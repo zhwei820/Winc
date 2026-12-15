@@ -415,6 +415,9 @@ pub(in crate::app) struct LogDiffSource {
     /// 各文件对照的两个版本，与 `files` 一一对应；不相连的几个提交合并查看时各文件不同
     /// （[`Compare::spans`]），其他时候为空，各文件都是 `old` 和 `new`。
     spans: Vec<Span>,
+    /// 从分支树（日志的分支面板或提交视图的分支一组）打开：没有日志标签也照常打开、切换文件，
+    /// 只要仓库仍是当前仓库。
+    from_branches: bool,
 }
 
 impl LogDiffSource {
@@ -1375,6 +1378,7 @@ impl App {
                     detail: String::new(),
                     files: compare.files.clone()?,
                     spans: compare.spans.clone(),
+                    from_branches: false,
                 });
             }
             let commit = view.commits.get(view.selected?)?;
@@ -1391,6 +1395,7 @@ impl App {
                 detail: format!("{} · {}", commit.author, commit.local),
                 files: details.files.clone()?,
                 spans: Vec::new(),
+                from_branches: false,
             })
         }) else {
             return;
@@ -1427,7 +1432,13 @@ impl App {
     /// 标签 `id` 是否为从仍打开着的日志打开的差异。
     pub(in crate::app) fn steps_log_files(&self, id: DocumentId) -> bool {
         self.git.log.preview == Some(id)
-            && (self.git.log.tree.as_ref()).is_some_and(|tree| self.log_open_in(&tree.source.root))
+            && (self.git.log.tree.as_ref()).is_some_and(|tree| self.log_diff_live(&tree.source))
+    }
+
+    /// 打开 `source` 的差异的地方是否还在：所在仓库的日志开着，或从分支树打开且仍是当前仓库。
+    pub(super) fn log_diff_live(&self, source: &LogDiffSource) -> bool {
+        self.log_open_in(&source.root)
+            || (source.from_branches && self.git.root.as_deref() == Some(source.root.as_path()))
     }
 
     /// 返回按文件树显示顺序排列时，同一提交中的下一个（`forward`）或上一个文件。
@@ -1758,5 +1769,37 @@ pub(crate) fn short(oid: &str) -> &str {
         &oid[..7]
     } else {
         oid
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Config;
+    use winc_editor::Editor;
+
+    fn source(root: &str, from_branches: bool) -> LogDiffSource {
+        LogDiffSource {
+            root: PathBuf::from(root),
+            old: None,
+            new: "abc".to_owned(),
+            merge: false,
+            version: "abc".to_owned(),
+            subject: String::new(),
+            detail: String::new(),
+            files: Vec::new(),
+            spans: Vec::new(),
+            from_branches,
+        }
+    }
+
+    /// 没开日志时，从分支树打开的当前仓库的差异照常打开；从日志打开的、别的仓库的不打开。
+    #[test]
+    fn branch_tree_diff_opens_without_a_log() {
+        let mut app = App::for_test(Editor::default(), Config::default());
+        app.git.root = Some(PathBuf::from("/repo"));
+        assert!(app.log_diff_live(&source("/repo", true)));
+        assert!(!app.log_diff_live(&source("/repo", false)));
+        assert!(!app.log_diff_live(&source("/other", true)));
     }
 }

@@ -270,8 +270,8 @@ impl App {
                     }
                 }
                 Loaded::Diff { request, .. } if request != self.git.log.diff_request => {}
-                // 等待结果期间关掉了那个仓库的日志：不在此处打开标签。
-                Loaded::Diff { source, .. } if !self.log_open_in(&source.root) => {}
+                // 等待结果期间关掉了打开它的日志（或换了仓库）：不在此处打开标签。
+                Loaded::Diff { source, .. } if !self.log_diff_live(&source) => {}
                 Loaded::Diff {
                     source,
                     file,
