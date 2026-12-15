@@ -15,7 +15,7 @@ use super::*;
 pub(crate) enum AlertKey {
     /// Esc：「取消」。
     Escape,
-    /// ↩：危险操作的默认按钮也按 ↩ 触发。macOS 的系统提示框不给红字按钮 ↩，需要明确指定。
+    /// ↩：macOS 的系统提示框不给红字按钮 ↩，需要明确指定。
     Return,
     /// ⌘ 加此字母（其他平台是 Ctrl），例如「不保存」的 ⌘D。
     Command(char),
@@ -67,9 +67,10 @@ impl AlertButton {
         self
     }
 
-    /// 危险操作的按钮。
+    /// 危险操作的按钮，也按 ↩ 触发：用户主动发起的操作，按 ↩ 就是确认。
     pub(crate) fn destructive(title: &str) -> AlertButton {
         AlertButton {
+            key: Some(AlertKey::Return),
             destructive: true,
             ..AlertButton::new(title)
         }
@@ -295,7 +296,7 @@ impl App {
 
     /// 弹出确认危险操作的提示框。
     ///
-    /// `action` 是红字的确认按钮（默认按钮），另一个是「取消」（Esc）；选择后以「是否确认」
+    /// `action` 是红字的确认按钮（默认按钮，↩），另一个是「取消」（Esc）；选择后以「是否确认」
     /// 调用 `done`。返回值同 [`App::show_alert`]。
     pub(in crate::app) fn show_confirm(
         &mut self,
@@ -306,25 +307,6 @@ impl App {
     ) -> bool {
         let buttons = vec![
             AlertButton::destructive(action),
-            AlertButton::cancel(t!("common-cancel")),
-        ];
-        self.show_alert(message, detail, buttons, None, move |i, _| done(i == 0))
-    }
-
-    /// 同 [`App::show_confirm`]，红字的确认按钮在 macOS 上也按 ↩ 触发：关闭窗口、退出这类
-    /// 用户刚刚主动发起的操作，确认时不必再去点按钮。
-    pub(in crate::app) fn show_close_confirm(
-        &mut self,
-        message: &str,
-        detail: &str,
-        action: &str,
-        done: impl Fn(bool) -> Option<UserEvent> + 'static,
-    ) -> bool {
-        let buttons = vec![
-            AlertButton {
-                key: Some(AlertKey::Return),
-                ..AlertButton::destructive(action)
-            },
             AlertButton::cancel(t!("common-cancel")),
         ];
         self.show_alert(message, detail, buttons, None, move |i, _| done(i == 0))
@@ -415,12 +397,12 @@ fn a_mnemonic_letter_presses_its_button_only_with_alt() {
     assert_eq!(alert.button_for(&letter, false, false), None);
 }
 
-/// 关闭类的确认：红字的确认按钮按 ↩ 触发，Esc 仍是取消。
+/// 确认危险操作：红字的确认按钮按 ↩ 触发，Esc 仍是取消。
 #[cfg(test)]
 #[test]
-fn return_presses_the_close_confirm_button() {
+fn return_presses_the_confirm_button() {
     let mut app = App::for_test(winc_editor::Editor::default(), Default::default());
-    app.show_close_confirm("Close?", "", "Close Window", |_| None);
+    app.show_confirm("Close?", "", "Close Window", |_| None);
     let alert = app.overlays.alert.as_ref().unwrap();
     assert!(alert.buttons[0].destructive);
     let enter = Key::Named(NamedKey::Enter);
