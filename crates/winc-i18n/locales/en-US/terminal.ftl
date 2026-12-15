@@ -140,6 +140,7 @@ terminal-run-stopped = Stopped
 terminal-run-finished = Completed
 terminal-run-failed = “{ $name }” failed (exit code { $code })
 terminal-run-file-unsupported = Couldn’t run “{ $name }” in the terminal: this kind of file isn’t supported
+terminal-run-test = Run { $name }
 terminal-run-menu-running = Running · { $command }
 terminal-split-group = { $count ->
     [one] { $count } terminal

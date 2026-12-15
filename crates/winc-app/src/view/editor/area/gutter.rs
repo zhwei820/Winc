@@ -1,5 +1,5 @@
 //! 一行在行号栏里的部分：行号、Git 改动标记、逐行追溯、书签和问题圆点、`.http` 文件发送请求的
-//! 按钮和折叠箭头。
+//! 按钮、测试函数的运行按钮和折叠箭头。
 
 use winc_i18n::t;
 
@@ -214,6 +214,30 @@ impl Screen<'_> {
             }
             None => icons::play_solid(frame, center, p.git_added, gutter),
         }
+        hits.push((button, row.line));
+    }
+
+    /// 测试函数那一行的运行按钮，位于书签的位置（该行有书签时不画），位置记入 `hits`。
+    pub(super) fn draw_test_run(&self, frame: &mut Frame<'_>, row: &Row<'_>, hits: &mut LineHits) {
+        let Some(tests) = &self.tests else {
+            return;
+        };
+        let has = tests.binary_search_by_key(&row.line, |t| t.line).is_ok();
+        if !has || self.doc.bookmarks().contains(row.line) {
+            return;
+        }
+        let (app, p, gutter) = (self.app, &*self.app.palette, self.gutter);
+        let button = Rect::new(
+            gutter.x + self.blame_w,
+            row.gutter_y,
+            GUTTER_PADDING,
+            self.lh,
+        );
+        if app.pointer.hover == Hover::TestRun(row.line) {
+            frame.rect_clipped(button.inset(1.0, 1.0), RADIUS_ROW, p.hover, gutter);
+        }
+        let center = (button.x + button.w / 2.0, button.y + button.h / 2.0);
+        icons::play_solid(frame, center, p.git_added, gutter);
         hits.push((button, row.line));
     }
 

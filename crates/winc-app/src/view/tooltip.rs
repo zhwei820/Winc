@@ -220,6 +220,13 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
             }
             .to_owned(),
         ),
+        Hover::TestRun(line) => match app.hits.test_runs.iter().find(|(_, l)| *l == line) {
+            Some(&(button, _)) => (
+                button,
+                t!("terminal-run-test", name = app.test_name_at(line)?).to_owned(),
+            ),
+            None => return None,
+        },
         Hover::HttpRun(line) => match app.hits.http_runs.iter().find(|(_, l)| *l == line) {
             Some(&(button, _)) => (
                 button,

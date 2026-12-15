@@ -59,6 +59,7 @@ impl Screen<'_> {
             long_hits,
             inline_blame_hit,
             http_hits,
+            test_hits,
             lsp_hits,
             inlay_hits,
             faded,
@@ -171,7 +172,7 @@ impl Screen<'_> {
             prefix: std::cell::OnceCell::new(),
         };
 
-        self.draw_gutter(frame, &row, number, (lsp_actions, http_hits));
+        self.draw_gutter(frame, &row, number, (lsp_actions, http_hits, test_hits));
         self.draw_guides(
             frame,
             &row,
@@ -231,7 +232,7 @@ impl Screen<'_> {
         frame: &mut Frame<'_>,
         row: &Row<'_>,
         number: &mut String,
-        (lsp_actions, http_hits): (&mut Option<Rect>, &mut LineHits),
+        (lsp_actions, http_hits, test_hits): (&mut Option<Rect>, &mut LineHits, &mut LineHits),
     ) {
         let line_numbers = self.app.line_numbers_shown();
         if line_numbers {
@@ -244,6 +245,7 @@ impl Screen<'_> {
                 *lsp_actions = Some(self.draw_quick_fix(frame, row));
             } else {
                 self.draw_bookmark(frame, row);
+                self.draw_test_run(frame, row, test_hits);
             }
             self.draw_http_run(frame, row, http_hits);
             self.draw_fold_arrow(frame, row);

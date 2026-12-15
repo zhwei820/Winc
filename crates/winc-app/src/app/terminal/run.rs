@@ -31,6 +31,7 @@ mod plugin;
 #[cfg(all(test, unix))]
 pub(in crate::app) use plugin::run_background;
 pub(in crate::app) use plugin::{PluginCommandContext, background_process};
+pub(crate) use test_fn::TestFn;
 
 /// 传给辅助进程的环境变量，每项是（键，值）。
 type Env = Vec<(Vec<u8>, Vec<u8>)>;
@@ -85,6 +86,8 @@ pub(crate) struct RunConfigs {
     results: (mpsc::Sender<Loaded>, mpsc::Receiver<Loaded>),
     /// 等配置读好后在界面线程上继续做的事（运行、打开菜单）。
     after: Vec<AfterLoad>,
+    /// 各文档中可以运行的测试函数（见 `test_fn`）。
+    pub(in crate::app) tests: test_fn::TestCache,
 }
 
 impl Default for RunConfigs {
@@ -96,6 +99,7 @@ impl Default for RunConfigs {
             loads: 0,
             results: mpsc::channel(),
             after: Vec::new(),
+            tests: test_fn::TestCache::default(),
         }
     }
 }
@@ -975,6 +979,7 @@ impl super::TerminalPanel {
 
 mod remote;
 mod script;
+mod test_fn;
 
 #[cfg(test)]
 mod tests;

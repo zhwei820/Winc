@@ -343,6 +343,7 @@ impl App {
             Target::Sticky(row) => Hover::Sticky(row.depth),
             Target::Folded(line) => Hover::Folded(line),
             Target::HttpRun(line) => Hover::HttpRun(line),
+            Target::TestRun(line) => Hover::TestRun(line),
             Target::LongLine(line) => Hover::LongLine(line),
             Target::Blame(line) => Hover::Blame(line),
             Target::InlineBlame(line) => Hover::InlineBlame(line),
@@ -779,6 +780,11 @@ impl App {
             && let Some(line) = hit(&self.hits.http_runs, x, y)
         {
             return Target::HttpRun(line);
+        }
+        if self.line_numbers_shown()
+            && let Some(line) = hit(&self.hits.test_runs, x, y)
+        {
+            return Target::TestRun(line);
         }
         if self.editor.active.is_some()
             && self.active_shows_text()
@@ -1258,6 +1264,8 @@ pub(super) enum Target {
     ChangeMark(usize),
     /// `.http` 文件行号栏中发送请求的按钮，参数为请求行的行号（从 0 起）。
     HttpRun(usize),
+    /// 测试函数行号栏中的运行按钮，参数为该行的行号（从 0 起）。
+    TestRun(usize),
     /// 行号栏（包含折叠箭头）。
     Gutter,
     /// 日志详情中的文字。

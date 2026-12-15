@@ -233,6 +233,8 @@ pub struct Hits {
     pub(crate) tab_switch: Vec<(Rect, usize)>,
     /// `.http` 文件行号栏中发送请求的按钮的位置和请求行的行号（从 0 起）。
     pub(crate) http_runs: Vec<(Rect, usize)>,
+    /// 测试函数行号栏中运行按钮的位置和该行的行号（从 0 起）。
+    pub(crate) test_runs: Vec<(Rect, usize)>,
 }
 
 impl Hits {
@@ -310,6 +312,7 @@ impl Hits {
             keys_parts,
             tab_switch,
             http_runs,
+            test_runs,
         } = self;
         lsp_diagnostics.clear();
         inlays.clear();
@@ -382,5 +385,6 @@ impl Hits {
         keys_parts.clear();
         tab_switch.clear();
         http_runs.clear();
+        test_runs.clear();
     }
 }

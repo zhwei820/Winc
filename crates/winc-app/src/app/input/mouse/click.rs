@@ -47,6 +47,7 @@ impl App {
                 | Target::Placeholder(_)
                 | Target::Start(_)
                 | Target::HttpRun(_)
+                | Target::TestRun(_)
         )
     }
 
@@ -733,6 +734,7 @@ impl App {
             Target::HttpRun(line) => {
                 self.send_http_request(Some(line));
             }
+            Target::TestRun(line) => self.run_test_at(line),
             Target::LongLine(line) => {
                 self.set_focus(Focus::Editor);
                 self.show_whole_line(line);
