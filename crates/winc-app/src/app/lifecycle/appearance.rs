@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// 独立设置窗口在 100% 缩放下的最小尺寸（逻辑像素）。
+pub(super) fn settings_window_min(zoom: f32) -> (f64, f64) {
+    let zoom = f64::from(zoom);
+    ((660.0 * zoom).round(), (480.0 * zoom).round())
+}
+
 impl App {
     /// 返回界面缩放倍数（配置中的 `ui.zoom` 除以 100，未设置时为 1）。
     pub(crate) fn zoom(&self) -> f32 {
@@ -28,6 +34,12 @@ impl App {
     /// 回有效范围。
     pub(in crate::app) fn apply_zoom(&mut self) {
         self.sync_zoom();
+        if self.is_settings_window()
+            && let Some(window) = &self.window.handle
+        {
+            let (min_w, min_h) = settings_window_min(self.zoom());
+            window.set_min_inner_size(Some(winit::dpi::LogicalSize::new(min_w, min_h)));
+        }
         self.place_traffic_lights();
         self.relayout();
         self.clamp_scroll();
@@ -42,6 +54,7 @@ impl App {
             .as_ref()
             .map_or(1.0, |renderer| renderer.scale());
         self.metrics = TextMetrics::of(&self.frame.fonts, &self.fonts, scale);
+        self.editor.set_advance(self.metrics.advance);
     }
 
     /// 按配置应用新的字号（逻辑像素）。
@@ -122,6 +135,15 @@ impl App {
     /// 深色（`dark`）或浅色外观时用的主题。
     pub(crate) fn theme_palette(&self, dark: bool) -> Arc<Palette> {
         Arc::clone(&self.themes.list(dark)[self.theme_slot(dark)].palette)
+    }
+
+    /// 终端内容区使用的配色：按 `terminal.theme` 跟随窗口主题，或固定使用已选的浅色/深色主题。
+    pub(crate) fn terminal_palette(&self) -> Arc<Palette> {
+        match self.config.terminal_theme {
+            Some(ThemeChoice::Light) => self.theme_palette(false),
+            Some(ThemeChoice::Dark) => self.theme_palette(true),
+            Some(ThemeChoice::Auto) | None => Arc::clone(&self.palette),
+        }
     }
 
     /// 切到 `theme` 对应的主题，终端跟着换配色。

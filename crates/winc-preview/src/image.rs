@@ -13,6 +13,8 @@ use std::thread;
 
 use crate::svg::Drawing;
 
+mod animation;
+pub use animation::Gif;
 #[cfg(target_os = "macos")]
 mod imageio;
 
@@ -237,7 +239,37 @@ fn format_of(path: &Path) -> Option<&'static str> {
 /// 格式不支持、文件无法读取、不是普通文件、超过 `FILE_MAX`（256 MiB）或解码失败时返回原因。
 pub fn load(path: &Path) -> Result<Picture, String> {
     let (format, bytes, file_size) = read(path)?;
-    let (pixels, (width, height)) = decode(format, &bytes, KEEP_MAX)
+    file_picture(path, format, &bytes, file_size)
+}
+
+/// 读取图片标签的首帧，多帧 GIF 在开始播放时再从原路径读取。
+///
+/// # Errors
+///
+/// 文件读取或首帧解码失败时返回与 [`load`] 相同的错误。
+pub fn load_tab(path: &Path) -> Result<(Picture, Option<Gif>), String> {
+    let (format, bytes, file_size) = read(path)?;
+    let picture = file_picture(path, format, &bytes, file_size)?;
+    let gif = if format == "GIF" && animation::animated(&bytes) {
+        Some(Gif::new(path, &picture))
+    } else {
+        None
+    };
+    Ok((picture, gif))
+}
+
+/// 解码磁盘图片并记录原图尺寸和像素密度。
+///
+/// # Errors
+///
+/// 图片无法解码时返回错误说明。
+fn file_picture(
+    path: &Path,
+    format: &'static str,
+    bytes: &[u8],
+    file_size: u64,
+) -> Result<Picture, String> {
+    let (pixels, (width, height)) = decode(format, bytes, KEEP_MAX)
         .map_err(|e| winc_i18n::t!("preview-image-decode-failed", error = e.to_string()))?;
     // 在缩小后的像素上检查透明度，需要检查的像素少得多。
     let transparent = format != "JPEG" && pixels.rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 255);
@@ -248,7 +280,7 @@ pub fn load(path: &Path) -> Result<Picture, String> {
         file_size,
         source: Source::Raster(pixels),
         transparent,
-        density: density(Some(path), &bytes),
+        density: density(Some(path), bytes),
     })
 }
 
@@ -352,6 +384,16 @@ pub fn load_bytes(bytes: &[u8]) -> Result<Picture, String> {
 pub fn decode_bytes(bytes: &[u8]) -> Result<Pixels, String> {
     let format = sniff(bytes).ok_or(winc_i18n::t!("preview-image-format-unknown"))?;
     decode(format, bytes, KEEP_MAX).map(|(pixels, _)| pixels)
+}
+
+/// 解压 zlib 流，输出字节数不超过 `limit`。
+///
+/// # Errors
+///
+/// 数据损坏或解压结果超过 `limit` 时返回错误。
+pub fn inflate_zlib(bytes: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(bytes, limit)
+        .map_err(|e| format!("zlib: {e:?}"))
 }
 
 /// 解码一张图，长边缩到不超过 `max`（像素，[`KEEP_MAX`] 或 [`FULL`]）；返回缩小后的图和原图的

@@ -56,6 +56,8 @@ pub(crate) use git::commit::{
     PeekView, StashLine, SyncState, WorktreeLine,
 };
 pub use hover::Hover;
+#[cfg(test)]
+pub(crate) use input::context_menu::MenuLabel;
 pub(crate) use input::context_menu::{
     CHECK_COLUMN, GRID_COLS, ICON_COLUMN, MenuIcon, POPUP_PAD, PopupCell, PopupLevel, PopupMenu,
     PopupRow, folder_level, grid_below, grid_from_below,
@@ -73,7 +75,7 @@ pub(crate) use lifecycle::backup::{
 };
 pub use lifecycle::closing::{CloseRequest, SaveChoice, SavePrompt};
 pub(crate) use lifecycle::notice::NoticeHit;
-pub use lifecycle::notice::{Notice, NoticeAction, NoticeKey, NoticeKind};
+pub use lifecycle::notice::{Notice, NoticeAction, NoticeButton, NoticeKey, NoticeKind};
 pub(crate) use lifecycle::title_bar::resize_cursor;
 pub use lifecycle::title_bar::{WindowControl, WindowControls};
 pub(crate) use lifecycle::wallpaper::Layer as WallpaperLayer;
@@ -96,7 +98,7 @@ pub use workspace::global::{GlobalSearch, ResultRow};
 pub(crate) use workspace::outline::{
     OUTLINE_GAP, OUTLINE_TOP, has_children as outline_has_children,
 };
-pub use workspace::outline::{OutlineEmpty, OutlineKind, OutlineState, OutlineTarget};
+pub use workspace::outline::{OutlineKind, OutlineState, OutlineTarget};
 pub use workspace::picker::{
     PICKER_ICON_X, PICKER_MAX_ROWS, PICKER_PAD, PICKER_ROW, PICKER_TEXT_X, PLACES_FOOTER,
     PlacesGhost,
@@ -157,6 +159,8 @@ pub enum UserEvent {
     Lsp(u64),
     /// 后台完成服务器查找、项目估算或进程采样。
     LspTask(Box<lsp::Background>),
+    /// 终端安装结束后，在原主机重新检查语言服务器。
+    LspInstallChecked(lsp::Installed),
 
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     Picked(Pick, Option<PathBuf>),
@@ -350,6 +354,8 @@ pub enum UserEvent {
     ShowHex(DocumentId),
     /// 后台完成了一张图片的解码，或一个 SVG 的绘制。
     ImageReady,
+    /// 后台已处理一帧 GIF，唤醒事件循环以检查显示时刻。
+    GifReady,
     /// 粘贴到文件树中的文件已在后台复制完成：复制好的新路径、失败的原因（没有失败时为 `None`），
     /// 以及这次复制。
     Pasted(Vec<PathBuf>, Option<String>, Arc<winc_editor::Copying>),
@@ -491,10 +497,12 @@ pub enum UserEvent {
     RunConfigsLoaded,
     /// 后台读好了远端目录的项目配置。
     ProjectConfigRead,
+    /// 后台检查完刚打开的配置文档。
+    ConfigChecked(DocumentId, Box<settings::diagnostics::Checked>),
     /// 后台读好了恢复标签要用的备份和文件信息。
     TabsPrepared,
-    /// 后台读写完了状态文件：第几次请求，和文件里现在的状态。
-    StateStored(u64, Box<State>),
+    /// 状态文件读写完毕：本窗口请求号、状态及成功时的共享许可序号。
+    StateStored(u64, Box<State>, Option<u64>),
     /// 后台已检查或重读被其他程序修改的文件。
     Reread,
     /// 后台已重读文件树中被其他程序修改的目录。
@@ -1274,8 +1282,10 @@ impl App {
             self.overlays.tooltip.lsp_dismissed && matches!(hover, Hover::LspDiagnostic(_));
         let recent_row = matches!(hover, Hover::PickerRow(_)) && self.overlays.picker.folders;
         // 行尾追溯卡片只由鼠标移动开始计时（见 `App::restart_blame_hover`）：标注随光标移到静止的
-        // 指针下时不弹出。
-        let dismissed = dismissed || matches!(hover, Hover::InlineBlame(_));
+        // 指针下时不弹出，并记录起始坐标过滤点击后的微抖。
+        let inline_blame = matches!(hover, Hover::InlineBlame(_));
+        let dismissed = dismissed || inline_blame;
+        self.overlays.tooltip.blame_anchor = inline_blame.then_some(self.mouse());
         self.overlays.tooltip.since =
             ((hover.has_tooltip() || recent_row) && !dismissed).then(Instant::now);
         self.overlays.tooltip.pointer_x = self.mouse().0;
@@ -1310,7 +1320,9 @@ impl App {
     /// 等待中的跳转已有结果时执行跳转，并按搜索结果过滤行。
     pub(in crate::app) fn advance_search(&mut self) {
         self.bars.search.begin_frame();
+        self.preview.table_search.begin_frame();
         self.search_frame();
+        self.preview.table_search.end_frame();
         self.bars.search.end_frame();
     }
 
@@ -1324,6 +1336,13 @@ impl App {
             self.advance_find_jump(id);
             self.apply_line_filter();
             self.follow_find_viewport();
+            return;
+        }
+        // 表格中的查找按单元格推进，与文本查找互不干扰。
+        if self.table_find_subject()
+            && (self.bars.find.open || self.preview.table_search.has_pending())
+        {
+            self.advance_table_search();
             return;
         }
         // 焦点在预览上时查找预览的文字。

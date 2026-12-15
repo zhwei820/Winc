@@ -55,6 +55,7 @@ pub const LANGUAGE_DEFINITION_FIELDS: &[&str] = &[
     "fileNames",
     "editor",
     "grammar",
+    "extends",
     "lineComments",
     "blockComments",
     "nestedComments",
@@ -323,3 +324,14 @@ pub(super) fn input_accepts(kind: &str, field: &str) -> bool {
             .iter()
             .any(|(name, fields)| *name == kind && fields.contains(&field))
 }
+
+/// 语言服务器条目接受的字段。
+pub const SERVER_FIELDS: &[&str] = &[
+    "language",
+    "command",
+    "args",
+    "env",
+    "platforms",
+    "localBin",
+    "when",
+];

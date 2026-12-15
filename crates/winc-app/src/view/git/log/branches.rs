@@ -70,24 +70,27 @@ pub(super) fn draw_branches(
     // 打开、关闭途中面板只露出右边一段：各行按完整的宽度排，跟着右边缘从左边滑进、滑出。
     let full = parts.branches_w - 1.0;
     let slid = Rect::new(area.right() - full, area.y, full, area.h);
+    let filter = &view.query.branches;
     // 展开、收起途中按行数较多的那一版画（见 `PanelFold`）。
     let fold = app.git.log.branch_fold.as_ref();
     let rows = fold.map_or_else(|| app.log_branch_rows(), |f| f.rows.clone());
     let opened = parts.branches.w >= parts.branches_w;
     let lane = Lane {
         names: &app.git.log.branch_names,
-        content: (slid.x + 6.0 + ROW_PAD, slid.w - 12.0 - 2.0 * ROW_PAD),
+        content: (
+            slid.x + 6.0 + ROW_PAD,
+            (slid.w - 12.0 - 2.0 * ROW_PAD).max(0.0),
+        ),
         clip: area,
         // 全名可以伸到提交列表上面，右边留 8 逻辑像素；打开、关闭途中不伸出。
         spill: opened.then_some(parts.list.right() - 8.0),
     };
-    let filter = &view.query.branches;
     let top = area.y + LOG_LIST_PAD - drawn_scroll(app.git.log.branches_scroll);
     let idle = app.idle_pointer();
     let mut spills = Vec::new();
     for (i, row) in rows.iter().enumerate() {
         let (y, clip) = fold_slot(fold, (top, i), area);
-        let band = Rect::new(slid.x + 6.0, y, slid.w - 12.0, BRANCH_ROW);
+        let band = Rect::new(slid.x + 6.0, y, (slid.w - 12.0).max(0.0), BRANCH_ROW);
         if clip.h <= 0.0 || band.bottom() < clip.y || band.y > clip.bottom() {
             continue;
         }
@@ -98,13 +101,6 @@ pub(super) fn draw_branches(
         let hovered = pull_hovered || over(target) || over(LogTarget::BranchExpand(i));
         let named = |name: Option<&String>| name.is_some_and(|n| filter.contains(n));
         let chosen = match row {
-            BranchRow::All => filter.is_empty() && view.query.branch_scope == BranchScope::All,
-            BranchRow::LocalAll => {
-                filter.is_empty() && view.query.branch_scope == BranchScope::Local
-            }
-            BranchRow::RemoteAll => {
-                filter.is_empty() && view.query.branch_scope == BranchScope::Remote
-            }
             BranchRow::Branch { index, .. } => named(app.git.branches.get(*index).map(|b| &b.name)),
             BranchRow::Tag(index) => named(app.git.tags.get(*index)),
             _ => false,
@@ -288,21 +284,6 @@ fn draw_branch_row(
         BranchOut::NONE
     };
     match row {
-        BranchRow::All | BranchRow::LocalAll | BranchRow::RemoteAll => {
-            plain(frame, 0);
-            let text = arrow_x(x, 0) + 10.0;
-            let title = match row {
-                BranchRow::LocalAll => t!("git-log-local-branches"),
-                BranchRow::RemoteAll => t!("git-log-remote-branches"),
-                _ => t!("git-log-all-branches"),
-            };
-            ui_text(frame, app, text, band, title, p.text, line.clip);
-            if matches!(row, BranchRow::RemoteAll) {
-                let divider = Rect::new(band.x + 8.0, band.bottom() - 1.0, band.w - 16.0, 1.0);
-                frame.rect_clipped(divider, 0.0, p.separator, line.clip);
-            }
-            BranchOut::NONE
-        }
         BranchRow::Locals {
             recent,
             count,
@@ -467,7 +448,11 @@ fn draw_branch_row(
             ui_text_small(frame, app, at, band, text, p.text_dim, line.clip);
             BranchOut::NONE
         }
-        BranchRow::Create(_) | BranchRow::CurrentHead(_) => BranchOut::NONE,
+        BranchRow::All
+        | BranchRow::LocalAll
+        | BranchRow::RemoteAll
+        | BranchRow::Create(_)
+        | BranchRow::CurrentHead(_) => BranchOut::NONE,
     }
 }
 

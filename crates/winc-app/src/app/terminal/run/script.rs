@@ -239,6 +239,7 @@ impl App {
             config,
             plugin: None,
             detected: false,
+            install: None,
         })
     }
 

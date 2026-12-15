@@ -3,8 +3,13 @@
 //! 每一项设置的键名和读写规则由 `fields` 模块给出。
 
 mod auto_pairs;
+mod completion;
+pub use completion::ConfigFile;
+use completion::Hint;
 mod display;
+mod edit;
 mod fields;
+pub use edit::{move_server_options, server_settings_span};
 mod plugins;
 mod proxy;
 mod remote_host;
@@ -15,6 +20,10 @@ use std::path::{Path, PathBuf};
 
 use crate::files::{config_dir, write_atomic, write_private};
 use crate::json::{self, Json};
+use crate::{
+    ConfigProblem,
+    problem::{self, Problems},
+};
 use fields::*;
 use winc_i18n::{LocaleChoice, t};
 
@@ -31,6 +40,8 @@ pub use transfer::{Imported, export_config, import_config};
 /// [`Config::format_commands`]、[`Config::fix_commands`] 中表示这种语言不用工具的值，配置文件中
 /// 写作 `false`。
 pub const NO_TOOL: &str = "";
+/// `lsp.select` 中表示使用项目目录中找到的服务器的值。
+pub const ENVIRONMENT_SELECT: &str = "environment";
 
 /// 用户配置。
 ///
@@ -195,6 +206,8 @@ pub struct Config {
     pub editor_rulers: Vec<usize>,
     /// 括号对着色（彩虹括号）：按嵌套层级为配对的括号着色，未配对的括号以错误色标出；默认为是。
     pub bracket_pair_colorization: Option<bool>,
+    /// 自定义按词移动与双击选词的分词符集合；未设置或为空时使用内置规则。
+    pub word_separators: Option<String>,
     /// 竖向括号对引导线：`false` 不显示，`"active"` 只显示光标所在的括号对，`true` 显示所有
     /// 括号对；默认为不显示。
     pub bracket_pair_guides: Option<BracketGuides>,
@@ -228,6 +241,8 @@ pub struct Config {
     pub restore_window: Option<bool>,
     /// 配色：`auto` 跟随系统，`dark` 或 `light` 强制指定。
     pub theme: Option<ThemeChoice>,
+    /// 应用图标，默认为 [`AppIcon::GraphiteBlue`]。
+    pub app_icon: Option<AppIcon>,
     /// 浅色外观时用的主题（主题的名字，如 `paper`）；没写时用默认的。
     pub light_theme: Option<String>,
     /// 深色外观时用的主题（主题的名字，如 `ember`）；没写时用默认的。
@@ -363,6 +378,8 @@ pub struct Config {
     pub terminal_font_weight: Option<u16>,
     /// 程序未指定时使用的终端光标形状，默认为方块。
     pub terminal_cursor_style: Option<CursorStyle>,
+    /// 终端的外观配色（`auto` 跟随主题、`light` 浅色、`dark` 深色），默认跟随主题。
+    pub terminal_theme: Option<ThemeChoice>,
     /// 程序未指定时终端光标是否闪烁，默认为是。
     pub terminal_cursor_blinking: Option<bool>,
     /// 终端回滚缓冲的行数。
@@ -421,6 +438,12 @@ pub struct Config {
     pub remote_local_folders: BTreeMap<String, String>,
     /// 远端的仓库没有设置提交者的姓名或邮箱时，是否用本机 Git 配置中的补上，默认为否。
     pub remote_git_identity: Option<bool>,
+    /// 所有远端主机默认的服务程序安装目录（如 `~/.local/share/winc-server`），单台主机在
+    /// `remote.hosts` 中的 `serverDir` 优先；未设置时使用 `~/.winc-server`。
+    pub remote_server_dir: Option<String>,
+    /// 所有远端主机默认的环境变量，与单台主机在 `remote.hosts` 中的 `env` 合并，同名时以
+    /// 单台主机的为准。
+    pub remote_env: BTreeMap<String, String>,
     /// 各台远端主机的设置，键是连接时输入的主机写法，见 [`RemoteHost`]。
     pub remote_hosts: BTreeMap<String, RemoteHost>,
     /// 键位方案：`idea`、`vscode` 或 `eclipse`；没写时用 `idea`。
@@ -546,11 +569,16 @@ pub struct Config {
     pub lsp_auto_start: Option<bool>,
     /// 是否显示语言服务器的内联提示（类型、参数名等），默认为是。
     pub lsp_inlay_hints: Option<bool>,
+    /// 语言服务器初始化握手的最长等待秒数，默认 15 秒，范围见
+    /// [`Config::LSP_INITIALIZE_TIMEOUT_RANGE`]。
+    pub lsp_initialize_timeout: Option<u64>,
     /// 按语言标识指定的语言服务器命令，同时运行的多个服务器按顺序排列。列表为空的语言不启动
     /// 服务器，配置文件中写作 `false`。
     ///
     /// 第一项为主服务器：只能取一个结果的请求先交给它。
-    pub lsp_commands: BTreeMap<String, Vec<String>>,
+    pub lsp_commands: BTreeMap<String, Vec<crate::LspCommand>>,
+    /// 项目按语言选用的服务器程序名（只在项目配置中读取）。
+    pub lsp_select: BTreeMap<String, String>,
     /// 各语言服务器的设置，键是服务器的程序名（不含扩展名，如 `rust-analyzer`）。
     pub lsp_servers: BTreeMap<String, LspServer>,
 }
@@ -911,6 +939,61 @@ pub struct VimMapping {
     pub to: String,
 }
 
+/// 应用图标的款式（`appIcon`）：底板的颜色，以及右上角的点或最后一笔的点缀色。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AppIcon {
+    /// 蔚蓝底，白色的点。
+    Blue,
+    /// 石墨底，橙色的点。
+    GraphiteOrange,
+    /// 纯白底，橙色的点。
+    WhiteOrange,
+    /// 纯白底，蓝色的点。
+    WhiteBlueDot,
+    /// 蔚蓝底，最后一笔为青绿色。
+    BlueTeal,
+    /// 石墨底，最后一笔为蓝色。安装包里的默认图标。
+    #[default]
+    GraphiteBlue,
+    /// 纯白底，最后一笔为蓝色。
+    WhiteBlue,
+    /// 纯白底，最后一笔为青绿色。
+    WhiteTeal,
+}
+
+impl AppIcon {
+    /// 全部取值，按设置页中的顺序排列。
+    pub const ALL: [Self; 8] = [
+        Self::Blue,
+        Self::GraphiteOrange,
+        Self::WhiteOrange,
+        Self::WhiteBlueDot,
+        Self::BlueTeal,
+        Self::GraphiteBlue,
+        Self::WhiteBlue,
+        Self::WhiteTeal,
+    ];
+
+    /// 配置中的写法。
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::GraphiteOrange => "graphite-orange",
+            Self::WhiteOrange => "white-orange",
+            Self::WhiteBlueDot => "white-blue-dot",
+            Self::BlueTeal => "blue-teal",
+            Self::GraphiteBlue => "graphite-blue",
+            Self::WhiteBlue => "white-blue",
+            Self::WhiteTeal => "white-teal",
+        }
+    }
+
+    /// 配置中写法为 `key` 的款式。
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|icon| icon.key() == key)
+    }
+}
+
 /// 配色方案的选择。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeChoice {
@@ -920,6 +1003,11 @@ pub enum ThemeChoice {
     Dark,
     /// 强制使用浅色配色。
     Light,
+}
+
+impl ThemeChoice {
+    /// 全部选项（跟随 / 浅色 / 深色）。
+    pub const ALL: [ThemeChoice; 3] = [ThemeChoice::Auto, ThemeChoice::Light, ThemeChoice::Dark];
 }
 
 impl Config {
@@ -984,6 +1072,10 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上限取自调参，更长的等待与服务失去响应无异。
     pub const AI_TIMEOUT_RANGE: std::ops::RangeInclusive<f32> = 10.0..=600.0;
+    /// 语言服务器初始化握手的默认最长等待时间（秒）。
+    pub const LSP_INITIALIZE_TIMEOUT: u64 = 15;
+    /// 语言服务器初始化超时秒数的合法范围（5 到 600 秒）。
+    pub const LSP_INITIALIZE_TIMEOUT_RANGE: std::ops::RangeInclusive<f32> = 5.0..=600.0;
     /// 查找仓库的默认层数：覆盖「目录 / 分组 / 项目」这样的常见结构；扫描在后台进行，有目录项总数
     /// 的上限，较深的层数不会拖慢界面。
     pub const REPOSITORY_SCAN_DEPTH: usize = 3;
@@ -1004,75 +1096,103 @@ impl Config {
     ///
     /// 配置文件不存在或无法确定配置路径时返回默认值；内容无法理解的部分同样退回默认值，
     /// 原因写入问题列表，由调用方提示用户。
-    pub fn load() -> (Config, Vec<String>) {
-        match config_path() {
-            Some(path) => Config::load_from(&path),
-            None => (Config::default(), Vec::new()),
-        }
+    pub fn load() -> (Config, Vec<ConfigProblem>) {
+        config_path().map_or_else(Default::default, |path| Self::load_from(&path))
     }
 
-    /// 读取指定文件中的配置，返回值含义同 [`Config::load`]。
-    ///
-    /// 文件不存在时返回默认值，不报告问题。
-    pub fn load_from(path: &Path) -> (Config, Vec<String>) {
+    /// 读取指定文件中的配置，文件不存在时返回默认值。
+    pub fn load_from(path: &Path) -> (Config, Vec<ConfigProblem>) {
+        let (config, problems, _) = Self::load_with_source(path);
+        (config, problems)
+    }
+
+    /// 启动时保留原文供快捷键检查定位，避免重复读取。
+    pub fn load_with_source(path: &Path) -> (Config, Vec<ConfigProblem>, String) {
         match std::fs::read_to_string(path) {
-            Ok(text) => Config::parse(&text),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), Vec::new()),
+            Ok(text) => {
+                let (config, problems) = Self::parse_at(path, &text, false);
+                (config.unwrap_or_default(), problems, text)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
             Err(e) => (
                 Config::default(),
-                vec![t!("config-read-failed", error = e.to_string())],
+                vec![ConfigProblem::file(
+                    path,
+                    t!("config-read-failed", error = e.to_string()),
+                )],
+                String::new(),
             ),
         }
     }
 
-    /// 重新读入配置文件 `path`（程序运行时用户改写了它），返回值含义同 [`Config::load_from`]。
-    ///
-    /// 读不了或不是 JSON 对象时返回 `None`：调用方保留现有的配置，不退回默认设置。
-    pub fn reload_from(path: &Path) -> Option<(Config, Vec<String>)> {
+    /// 重新读取用户配置，读取失败或顶层不是对象时保留现有设置。
+    pub fn reload_from(path: &Path) -> Option<(Config, Vec<ConfigProblem>)> {
         let text = std::fs::read_to_string(path).ok()?;
-        Json::parse_jsonc(&text)?.0.as_object()?;
-        Some(Config::parse(&text))
+        let (config, problems) = Self::parse_at(path, &text, false);
+        Some((config?, problems))
     }
 
-    /// 解析配置文件内容，返回设置和所有无法理解的地方；任何输入都不会 panic。
-    ///
-    /// 内容按 JSONC 解析：允许行注释、块注释、开头的 BOM，以及最后一项后面的逗号。
+    /// 解析未指定来源的用户配置。
     pub fn parse(text: &str) -> (Config, Vec<String>) {
+        let (config, problems) = Self::parse_at(Path::new("config.json"), text, false);
+        (
+            config.unwrap_or_default(),
+            problems.iter().map(ToString::to_string).collect(),
+        )
+    }
+
+    /// 按用户或项目配置解析文件，无效时返回空值以保留当前设置。
+    pub fn parse_at(
+        path: &Path,
+        text: &str,
+        project: bool,
+    ) -> (Option<Config>, Vec<ConfigProblem>) {
+        let root = match problem::root(path, text) {
+            Ok(root) => root,
+            Err(problems) => return (None, problems),
+        };
         let mut config = Config::default();
-        let mut problems = Vec::new();
-
-        let Some((root, _)) = Json::parse_jsonc(text) else {
-            problems.push(t!("config-invalid-json").to_owned());
-            return (config, problems);
-        };
-
-        let Some(object) = root.as_object() else {
-            problems.push(t!("config-root-not-object").to_owned());
-            return (config, problems);
-        };
-
-        for &(name, fields) in SECTIONS {
-            if let Some(section) = object.get(name) {
-                read_section(&mut config, name, fields, section, &mut problems);
+        let mut pending = problem::Pending::default();
+        let mut problems = pending.root();
+        let sections = if project { PROJECT_SECTIONS } else { SECTIONS };
+        let top = if project { &[][..] } else { TOP_LEVEL };
+        for &(name, fields) in sections {
+            if let Some(section) = root.get(name) {
+                read_section(&mut config, name, fields, section, &mut problems.key(name));
             }
         }
-        for field in TOP_LEVEL {
-            if let Some(value) = object.get(field.key) {
-                (field.read)(&mut config, value, field.key, &mut problems);
+        for field in top {
+            if let Some(value) = root.get(field.key) {
+                (field.read)(&mut config, value, field.key, &mut problems.key(field.key));
             }
         }
-        for key in object.keys().filter(|key| !is_known(key)) {
-            problems.push(t!("config-unknown-key", key = key.as_str()));
+        if let Json::Object(object) = &root {
+            for key in object.keys() {
+                if sections.iter().any(|(name, _)| name == key) || find(top, key).is_some() {
+                    continue;
+                }
+                let allowed = sections
+                    .iter()
+                    .map(|s| s.0)
+                    .chain(top.iter().map(|f| f.key));
+                let message = if project && user_only(key) {
+                    t!("config-project-user-only", key = key.as_str())
+                } else if project {
+                    t!("config-project-unsupported-key", key = key.as_str())
+                } else {
+                    t!("config-unknown-key", key = key.as_str())
+                };
+                problems.key(key).unknown(key, allowed, message);
+            }
         }
-
-        (config, problems)
+        (Some(config), pending.finish(path, text))
     }
 
     /// 序列化为缩进 2 个空格的 JSON，只写出有值的项。
     ///
     /// 各节和各项按固定顺序写出，按严格 JSON 编码，不写注释。
     pub fn to_json(&self) -> String {
-        self.render(None)
+        self.render(None, None)
     }
 
     /// 名为 `name` 的设置（节名加键名如 `editor.size`，或顶层的键如 `theme`）是否写了值；
@@ -1107,10 +1227,14 @@ impl Config {
     /// - 相对 `base` 修改过的项写 `self` 中的值，`self` 中没有值的项不写出。
     /// - 没有修改的项和节按原文件写出，包括读入时报告并忽略的值（例如超出范围的值）。
     /// - 不认识的键原样保留：节内的键写在该节已知的项之后，顶层的键写在最后。
-    fn render(&self, original: Option<(&BTreeMap<String, Json>, &Config)>) -> String {
+    fn render(
+        &self,
+        original: Option<(&BTreeMap<String, Json>, &Config)>,
+        mut servers: Option<BTreeMap<String, Json>>,
+    ) -> String {
         /// 顶层的一项：按固定顺序写出的一节，或单个值。
         enum Entry<'a> {
-            Section(Vec<(&'a str, Json)>),
+            Section(&'a str, Vec<(&'a str, Json)>),
             Value(Json),
         }
 
@@ -1146,7 +1270,12 @@ impl Config {
             let mut items: Vec<(&str, Json)> = fields
                 .iter()
                 .filter_map(|field| {
-                    let current = if name == "plugins" && changed(field) {
+                    let current = if name == "lsp"
+                        && field.key == "servers"
+                        && let Some(servers) = servers.take()
+                    {
+                        (!servers.is_empty()).then_some(Json::Object(servers))
+                    } else if name == "plugins" && changed(field) {
                         original.map_or_else(
                             || (field.write)(self),
                             |(_, base)| {
@@ -1171,7 +1300,7 @@ impl Config {
                 items.extend(unknown.map(|(key, value)| (key.as_str(), value.clone())));
             }
             if !items.is_empty() {
-                entries.push((name, Entry::Section(items)));
+                entries.push((name, Entry::Section(name, items)));
             }
         }
         for field in TOP_LEVEL {
@@ -1186,10 +1315,10 @@ impl Config {
 
         let mut out = String::new();
         json::write_object(&mut out, 0, entries, |out, entry, indent| match entry {
-            Entry::Section(items) => {
-                let pairs = items.iter().map(|(key, value)| (*key, value));
-                json::write_object(out, indent, pairs, |out, v, indent| {
-                    v.write_into(out, indent)
+            Entry::Section(section, items) => {
+                let pairs = items.iter().map(|(key, value)| (*key, (*key, value)));
+                json::write_object(out, indent, pairs, |out, (key, v), indent| {
+                    edit::write_field(out, section, key, v, indent)
                 });
             }
             Entry::Value(value) => value.write_into(out, indent),
@@ -1198,89 +1327,76 @@ impl Config {
         out
     }
 
-    /// 读取 `root` 下的 `.winc/config.json`，采用格式化和文件的项目设置。
+    /// 读取 `root` 下的 `.winc/config.json`，采用格式化、文件及语言服务器的项目设置。
     /// 插件设置由 [`Config::load_project_plugins`] 读取。
     ///
-    /// 文件不存在时返回 `None`；无法读取或无法理解的部分与用户配置相同，退回默认值并报告。
+    /// 文件不存在时返回 `None`；文件存在但无法读取或解析时仅返回问题，不提供配置。
     /// `root` 在远端主机上时经连接读取，须在后台线程调用。
-    pub fn load_project(root: &Path) -> Option<(Config, Vec<String>)> {
-        let text = match winc_backend::fs::read_to_string(project_config_path(root)) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-            Err(e) => {
-                let problem = t!("config-project-read-failed", error = e.to_string());
-                return Some((Config::default(), vec![problem]));
+    pub fn load_project(root: &Path) -> Option<(Option<Config>, Vec<ConfigProblem>)> {
+        let path = project_config_path(root);
+        match winc_backend::fs::read_to_string(&path) {
+            Ok(text) => {
+                let (mut config, problems) = Self::parse_at(&path, &text, true);
+                if let Some(config) = &mut config {
+                    config.plugins_active.clear();
+                }
+                Some((config, problems))
             }
-        };
-        Some(Config::parse_project(&text))
+            Err(e) if winc_backend::fs::is_absent(&e) => None,
+            Err(e) => {
+                let message = t!("config-project-read-failed", error = e.to_string());
+                Some((None, vec![ConfigProblem::file(&path, message)]))
+            }
+        }
     }
 
     /// 读取项目配置中的插件开关。远端项目经文件后端读取。
-    pub fn load_project_plugins(root: &Path) -> (BTreeMap<String, bool>, Vec<String>) {
+    pub fn load_project_plugins(root: &Path) -> (BTreeMap<String, bool>, Vec<ConfigProblem>) {
         let path = project_config_path(root);
         let text = match winc_backend::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if winc_backend::fs::is_absent(&error) => return Default::default(),
             Err(error) => {
-                return (
-                    BTreeMap::new(),
-                    vec![t!("config-project-read-failed", error = error.to_string())],
-                );
+                let message = t!("config-project-read-failed", error = error.to_string());
+                return (BTreeMap::new(), vec![ConfigProblem::file(&path, message)]);
             }
         };
-        let mut config = Config::default();
-        let mut problems = Vec::new();
-        match Json::parse_jsonc(&text) {
-            Some((Json::Object(root), _)) => {
-                if let Some(value) = root.get("plugins") {
-                    read_section(
-                        &mut config,
-                        "plugins",
-                        plugins::PROJECT_PLUGINS,
-                        value,
-                        &mut problems,
-                    );
-                }
-            }
-            _ => problems.push(t!("config-project-invalid-json").to_owned()),
-        }
-        (config.plugins_active, problems)
+        let (config, problems) = Self::parse_at(&path, &text, true);
+        (config.unwrap_or_default().plugins_active, problems)
     }
 
-    /// 解析项目配置的内容，规则见 [`Config::load_project`]。
-    pub(crate) fn parse_project(text: &str) -> (Config, Vec<String>) {
-        let mut config = Config::default();
-        let mut problems = Vec::new();
-        let root = Json::parse_jsonc(text);
-        let Some(object) = root.as_ref().and_then(|(root, _)| root.as_object()) else {
-            problems.push(t!("config-project-invalid-json").to_owned());
-            return (config, problems);
-        };
-        for (key, value) in object {
-            if key == "format" {
-                read_section(&mut config, "format", FORMAT, value, &mut problems);
-            } else if key == "files" {
-                read_section(&mut config, "files", FILES, value, &mut problems);
-            } else if key != "plugins" {
-                problems.push(t!("config-project-unsupported-key", key = key.as_str()));
-            }
-        }
-        (config, problems)
-    }
-
-    /// 是否写有可能含凭据的设置：接口密钥、请求头，以及可能带用户名和密码的代理地址。
+    /// 是否写有凭据或可能含凭据的进程环境与服务器选项。
     fn has_credentials(&self) -> bool {
-        self.ai_api_key.is_some() || !self.ai_headers.is_empty() || self.network_proxy.is_some()
+        let command_env = |commands: &BTreeMap<String, Vec<crate::LspCommand>>| {
+            commands
+                .values()
+                .flatten()
+                .any(|command| !command.env.is_empty())
+        };
+        self.ai_api_key.is_some()
+            || !self.ai_headers.is_empty()
+            || self.network_proxy.is_some()
+            || command_env(&self.lsp_commands)
+            || self.lsp_servers.values().any(|server| {
+                !server.env.is_empty()
+                    || server.settings.is_some()
+                    || server.initialization_options.is_some()
+            })
+            || self
+                .remote_hosts
+                .values()
+                .any(|host| !host.env.is_empty() || command_env(&host.lsp_commands))
     }
 
     /// 把相对 `base`（上次读入或写出该文件时的配置）修改过的项写入指定文件，目录不存在时先创建。
     ///
-    /// 其余内容按文件当前的内容保留，其他位置在程序运行期间手动修改的设置不会被覆盖。原文件无法
-    /// 解析或含有注释时，先原样另存为同目录下的 `config.json.bak`，再写出 `self` 的全部设置。
+    /// 单独修改服务器命令时优先编辑对应的条目，保留注释。需要整份写出且原文件无法解析
+    /// 或含有注释时，先原样另存为同目录下的 `config.json.bak`。
+    /// Unix 上的备份使用私有权限；最终配置可能含凭据时也采用私有权限。
     ///
     /// # Errors
     ///
-    /// 原文件无法读取、备份失败、目录创建失败、没有写权限或磁盘错误时返回 `std::io::Error`。
+    /// 原文件无法读取、命令编辑与磁盘上的修改冲突、备份失败、目录创建失败或写入失败时返回错误。
     pub fn save_to(&self, path: &Path, base: &Config) -> std::io::Result<Saved> {
         let old = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -1295,22 +1411,38 @@ impl Config {
         let original = root.as_ref().and_then(|(root, _)| root.as_object());
         let comments = root.as_ref().is_some_and(|&(_, comments)| comments);
 
+        let (edited, servers) =
+            if let Some((root, source)) = original.zip(std::str::from_utf8(&old).ok()) {
+                let source = if source.trim().is_empty() {
+                    "{}\n"
+                } else {
+                    source
+                };
+                let edited = edit::prepare_command_save(self, base, root, source)?;
+                let servers = if edited.is_none() {
+                    edit::merge_lsp_server_settings(self, base, root)?
+                } else {
+                    None
+                };
+                (edited, servers)
+            } else {
+                (None, None)
+            };
         let mut backup = None;
-        if original.is_none() || comments {
+        if edited.is_none() && (original.is_none() || comments) {
             let path = path.with_extension("json.bak");
-            write_backup(&path, &old, base.has_credentials())?;
+            write_private(&path, old)?;
             backup = Some(Backup { path, comments });
         }
-        let text = self.render(original.map(|root| (root, base)));
-        if self.has_credentials() {
-            write_private(path, &text)?;
+        let text =
+            edited.unwrap_or_else(|| self.render(original.map(|root| (root, base)), servers));
+        let config = Config::parse(&text).0;
+        if config.has_credentials() {
+            write_private(path, text)?;
         } else {
             write_atomic(path, &text)?;
         }
-        Ok(Saved {
-            config: Config::parse(&text).0,
-            backup,
-        })
+        Ok(Saved { config, backup })
     }
 }
 
@@ -1330,34 +1462,8 @@ pub struct Saved {
 pub struct Backup {
     /// 另存的位置。
     pub path: PathBuf,
-    /// 原文件可以解析但含有注释（写出的文件不保留注释）时为真；原文件无法解析时为假。
+    /// 原文件可以解析且含有注释时为真，普通保存会丢失注释。原文件无法解析时为假。
     pub comments: bool,
-}
-
-/// 把 `bytes` 写入备份文件 `path`；`secret` 为真（配置含有凭据）时文件只有本人可以读写，同一台机器
-/// 上的其他用户读不到；其他平台上不做处理。权限在写入内容之前设好，已有的备份文件也一样。
-///
-/// # Errors
-///
-/// 创建、修改权限或写入失败时返回 `std::io::Error`。
-fn write_backup(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<()> {
-    #[cfg(unix)]
-    if secret {
-        use std::io::Write;
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(path)?;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        file.set_len(0)?;
-        return file.write_all(bytes);
-    }
-    #[cfg(not(unix))]
-    let _ = secret;
-    std::fs::write(path, bytes)
 }
 
 /// 返回用户级配置文件的路径；无法确定用户目录时返回 `None`。

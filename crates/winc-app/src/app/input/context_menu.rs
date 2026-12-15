@@ -50,6 +50,7 @@ pub(crate) use popup::{
 fn navigation_action(kind: NavigationKind) -> Action {
     match kind {
         NavigationKind::Implementation => Action::GoToImplementation,
+        NavigationKind::Supertypes => Action::GoToSupertypes,
         NavigationKind::Declaration => Action::GoToDeclaration,
         NavigationKind::TypeDefinition => Action::GoToTypeDefinition,
     }
@@ -250,6 +251,8 @@ pub enum MenuCommand {
     KeymapPreset(crate::keymap::Preset),
     /// 「快捷键」页：从第几处来源（`SettingsState::import_sources` 的下标）导入快捷键。
     ImportKeymap(usize),
+    /// 「快捷键」页：选择独立的键位方案文件导入。
+    ImportKeymapFile,
     /// 「快捷键」页：恢复全部命令的默认快捷键。
     ResetAllShortcuts,
     /// 「外观」页：在编辑区打开用户主题的文件。
@@ -394,6 +397,7 @@ pub enum MenuCommand {
     CompareWithSaved,
     /// 将文件与指定 Git 分支或标签中的版本比较。
     CompareWithBranch,
+    CompareWithPrevious,
     /// 标签菜单中的一项：把这个标签与当前标签比较。
     CompareWithActive,
     /// 标签菜单「与其他标签比较」中的一项：把这个标签与第 `i` 个标签比较，参数为 `documents` 的
@@ -495,6 +499,13 @@ pub enum MenuCommand {
     /// 设置中终端「右键单击」菜单的一项，参数为
     /// [`TerminalRightClick::ALL`](winc_config::TerminalRightClick::ALL) 中的序号（从 0 起）。
     RightClick(usize),
+    /// 设置中终端「终端外观」菜单的一项，参数为
+    /// [`ThemeChoice::ALL`](winc_config::ThemeChoice::ALL) 中的序号（从 0 起）。
+    TerminalTheme(usize),
+    /// 状态栏当前文件大纲菜单的一项，参数为 `OutlineState::items` 中的下标。
+    OutlineItem(usize),
+    /// 状态栏当前文件大纲菜单为空时的禁用说明项。
+    OutlineEmpty,
     /// 设置中字体菜单的「系统默认」（终端字体为「跟随编辑器」）。
     FontDefault,
     /// 设置中字体菜单的一项，参数为 [`cpui_render::installed_fonts`] 中的序号（从 0 起）。
@@ -818,6 +829,8 @@ pub enum MenuCommand {
     ReplaceResult(bool),
     /// 搜索结果：把这一行从结果中移除，不改文件。
     DismissResult,
+    /// 搜索结果：将当前全部搜索结果导出到新的编辑器标签页。
+    OpenSearchInEditor,
     /// 可编辑的预览中光标位于表格内时的表格操作：增删行和列、修改对齐、删除整张表。
     ///
     /// 操作名与表格工具栏共用，见 `view::preview::markdown` 的 `table_tools`。
@@ -940,7 +953,9 @@ impl MenuCommand {
             }
             MenuCommand::CompareWithSaved => Action::CompareWithSaved,
             MenuCommand::CompareWithBranch => Action::GitCompareWithBranch,
+            MenuCommand::CompareWithPrevious => Action::GitCompareWithPrevious,
             MenuCommand::NewFile => Action::NewFile,
+            MenuCommand::TreeCollapseAll => Action::CollapseAllFolders,
             MenuCommand::IndentUsingSpaces => Action::IndentUsingSpaces,
             MenuCommand::IndentUsingTabs => Action::IndentUsingTabs,
             MenuCommand::ConvertToSpaces => Action::ConvertIndentationToSpaces,

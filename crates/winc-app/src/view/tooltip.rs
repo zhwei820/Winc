@@ -18,11 +18,12 @@ use crate::app::{COMMIT_ROW, CommitTarget, HistoryTarget, ResultRow};
 /// 下方并水平居中；下方放不下时（状态栏上的按钮）改在上方；概览标尺上的提示位于标尺左侧。
 pub(super) fn draw_tooltip(app: &mut App, frame: &mut Frame<'_>) {
     // 停留时间不足时不拼接提示文字，也不查找命中框。
+    let delay = app.tooltip_delay();
     let rested = app
         .overlays
         .tooltip
         .since
-        .is_some_and(|since| since.elapsed() >= TOOLTIP_DELAY);
+        .is_some_and(|since| since.elapsed() >= delay);
     let mut language = None;
     if !matches!(app.pointer.hover, Hover::LspDiagnostic(_)) {
         app.lsp_note_pointer_card(None);
@@ -196,7 +197,14 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
     Some(match app.pointer.hover {
         Hover::Search(button) => (app.layout.search_parts().rect(button), button.label()),
         Hover::TreeTool(tool) => match app.hits.tree_tools.iter().find(|(_, t)| *t == tool) {
-            Some(&(button, _)) => (button, tool.label().to_owned()),
+            Some(&(button, _)) => {
+                let action = match tool {
+                    crate::layout::TreeTool::NewFile => Some(Action::NewFileInCurrentFolder),
+                    crate::layout::TreeTool::CollapseAll => Some(Action::CollapseAllFolders),
+                    _ => None,
+                };
+                (button, crate::layout::with_key(tool.label(), action))
+            }
             None => return None,
         },
         Hover::TreeMore => (
@@ -206,6 +214,15 @@ fn button_tip(app: &App) -> Option<(Rect, String)> {
         Hover::SidebarButton => (
             app.layout.sidebar_button,
             crate::layout::with_key(t!("cmd-toggle-sidebar"), Some(Action::ToggleSidebar)),
+        ),
+        Hover::GifToggle => (
+            app.hits.gif_toggle,
+            if app.gif_playing()? {
+                t!("preview-gif-pause")
+            } else {
+                t!("preview-gif-play")
+            }
+            .to_owned(),
         ),
         Hover::Browser => (app.layout.browser, t!("preview-browser-open").to_owned()),
         Hover::RunFile => (
@@ -689,7 +706,11 @@ pub(in crate::view) fn language_anchor(app: &App, at: usize) -> Option<Rect> {
     if !app.layout.text.contains(x, y + app.fonts.line_height / 2.0) {
         return None;
     }
-    Some(Rect::new(x, y, app.metrics.cell, app.fonts.line_height))
+    let width = app
+        .anchor_point(at + 1)
+        .filter(|&(right, top)| top == y && right > x)
+        .map_or(app.metrics.cell, |(right, _)| right - x);
+    Some(Rect::new(x, y, width, app.fonts.line_height))
 }
 
 /// 根据代码块围栏语言或当前文档语言解析词法高亮规则。

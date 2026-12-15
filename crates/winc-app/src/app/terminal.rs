@@ -15,6 +15,7 @@ mod find;
 pub(crate) mod groups;
 mod helper;
 pub(in crate::app) use helper::reported_path;
+pub(crate) mod images;
 mod keys;
 pub(crate) mod link;
 mod list_edge;
@@ -356,7 +357,7 @@ impl TerminalPanel {
             FromHelper::Frame { tab, .. } | FromHelper::Blocks { tab, .. } => shows(*tab),
             FromHelper::Event {
                 tab,
-                event: Event::Link(..),
+                event: Event::Link(..) | Event::Graphics(..),
             } => shows(*tab),
             FromHelper::Event { .. }
             | FromHelper::Process { .. }
@@ -618,6 +619,7 @@ impl App {
         }
         self.reset_blink();
         self.relayout();
+        self.remember_session();
         self.request_redraw();
     }
 
@@ -632,14 +634,26 @@ impl App {
         if self.terminal.height <= 0.0 {
             self.terminal.height = DEFAULT_HEIGHT;
         }
-        if !self.terminal.dock_has_tabs(Dock::Primary) {
-            let t = &mut self.terminal;
-            t.want_groups.resize(t.want.len(), t.group_at);
-            t.want_groups.push(group);
-            t.want.push(Vec::new());
-            t.want_active = None;
-        }
+        self.ensure_open_terminal_tab();
         self.set_focus(Focus::Terminal);
+        self.start_terminal();
+    }
+
+    /// 终端面板处于展开状态且没有任何终端或待建终端时，在当前目录补建一个默认终端。
+    pub(in crate::app) fn ensure_open_terminal_tab(&mut self) {
+        if !self.terminal.primary.open
+            || self.terminal.dock_has_tabs(Dock::Primary)
+            || !self.terminal.want.is_empty()
+            || self.shown_aux_tab_in(Dock::Primary).is_some()
+        {
+            return;
+        }
+        let group = self.ensure_terminal_panel_group();
+        let t = &mut self.terminal;
+        t.want_groups.resize(t.want.len(), t.group_at);
+        t.want_groups.push(group);
+        t.want.push(Vec::new());
+        t.want_active = None;
         self.start_terminal();
     }
 
@@ -1125,6 +1139,7 @@ impl App {
     /// 换了正在看的标签：把它攒着的额度发出去，马上拿到最新的一帧。
     fn terminal_activated(&mut self) {
         self.drop_other_tab_state();
+        self.sync_run_config_with_active_tab();
         let t = &mut self.terminal;
         let (Some(client), Some(tab)) = (&t.client, t.tabs.get_mut(t.active)) else {
             return;

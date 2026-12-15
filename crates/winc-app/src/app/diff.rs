@@ -287,8 +287,8 @@ struct DiffSpot {
     source: usize,
     /// 右侧文档中的行号（从 0 起）。
     line: usize,
-    /// 显示列（从 0 起），制表符按当前 Tab 宽度展开。
-    cell: usize,
+    /// 行内定点位置。
+    units: usize,
     /// 是否位于最后一行下方。
     past_end: bool,
 }
@@ -903,6 +903,7 @@ impl App {
             return false;
         };
         view.set_render_controls(controls);
+        view.set_advance(self.metrics.advance);
         if resizing && wrap && view.is_wrapping() {
             return true;
         }
@@ -942,25 +943,25 @@ impl App {
             .diff
             .as_deref()
             .and_then(|v| v.new.path.clone());
-        let (caret_col, caret_cell) = path
+        let (caret_col, caret_units) = path
             .and_then(|p| self.diff_source(&p, false))
             .map(|s| {
                 let doc = &self.editor.documents[s];
                 let (line, col) = doc.text().pos_to_line_col(doc.selection.head);
-                (col, doc.col_to_cell(line, col, tab_width))
+                (col, doc.col_to_x(line, col, tab_width))
             })
             .unwrap_or((0, 0));
-        self.diff_scroll_to(index, RIGHT, (line, caret_col), caret_cell);
+        self.diff_scroll_to(index, RIGHT, (line, caret_col), caret_units);
     }
 
     /// 滚动标签 `index` 中的差异，使第 `side` 侧（行，列）处的光标可见；所在行被折叠时先
-    /// 展开。`caret_cell` 是光标所在的显示列。
+    /// 展开。`caret_units` 是光标的行内定点位置。
     fn diff_scroll_to(
         &mut self,
         index: usize,
         side: usize,
         (line, caret_col): (usize, usize),
-        caret_cell: usize,
+        caret_units: usize,
     ) {
         let visible = self.visible_lines().saturating_sub(2).max(1);
         let cell = self.metrics.cell;
@@ -1006,7 +1007,7 @@ impl App {
         let x = if wrapping {
             doc.scroll_x
         } else {
-            caret_cell as f32 * cell
+            self.metrics.text_x(0.0).x(caret_units)
         };
         if x < doc.scroll_x {
             doc.scroll_x = (x - cell * 4.0).max(0.0);
@@ -1258,7 +1259,7 @@ impl DiffHScroll {
             0.0
         } else {
             // 按两侧最长的一行、较窄一侧文字区的宽度限制，末尾留出 8 个字符的空白。
-            let widest = view.widest(tab_width) as f32 * cell;
+            let widest = view.widest_units(tab_width) as f32 * (cell / winc_core::text::SUB as f32);
             (widest - left.w.min(right.w) + DIFF_TEXT_PAD + cell * 8.0).max(0.0)
         };
         let right = Rect::new(
@@ -1330,7 +1331,12 @@ pub(crate) fn diff_parts(area: Rect, view: &DiffView, cell: f32, share: Option<f
         files_w,
         (area.bottom() - banner.bottom()).max(0.0),
     );
-    let editor = Rect::new(area.x + files_w, area.y, area.w - files_w, area.h);
+    let editor = Rect::new(
+        area.x + files_w,
+        area.y,
+        (area.w - files_w).max(0.0),
+        area.h,
+    );
     let header = Rect::new(editor.x, banner.bottom(), editor.w, DIFF_HEADER);
     let body = Rect::new(
         editor.x,
@@ -1430,14 +1436,14 @@ pub(crate) fn diff_parts(area: Rect, view: &DiffView, cell: f32, share: Option<f
         body,
         panes: [
             DiffPane {
-                rect: column(editor.x, left_blame.right() - editor.x),
+                rect: column(editor.x, (left_blame.right() - editor.x).max(0.0)),
                 gutter: left_gutter,
                 number_end: left_gutter.right() - inner_pad,
                 blame: left_blame,
                 text: left_text,
             },
             DiffPane {
-                rect: column(right_blame.x, editor.right() - right_blame.x),
+                rect: column(right_blame.x, (editor.right() - right_blame.x).max(0.0)),
                 gutter: right_gutter,
                 number_end: right_gutter.right() - DIFF_SPLIT_NUMBER_GAP,
                 blame: right_blame,

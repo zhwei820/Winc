@@ -196,10 +196,11 @@ pub fn keymap_menu(sources: usize, customized: bool) -> Vec<MenuEntry> {
     let mut entries: Vec<MenuEntry> = (crate::keymap::Preset::ALL.into_iter())
         .map(|preset| MenuEntry::Item(MenuCommand::KeymapPreset(preset), true))
         .collect();
+    entries.push(MenuEntry::Separator);
     if sources > 0 {
-        entries.push(MenuEntry::Separator);
         entries.extend((0..sources).map(|i| MenuEntry::Item(MenuCommand::ImportKeymap(i), true)));
     }
+    entries.push(MenuEntry::Item(MenuCommand::ImportKeymapFile, true));
     entries.push(MenuEntry::Separator);
     entries.push(MenuEntry::Item(MenuCommand::ResetAllShortcuts, customized));
     entries
@@ -723,6 +724,7 @@ pub fn search_result_menu(row: (bool, bool, bool, bool), replace: bool) -> Vec<M
         menu.push(Item(ReplaceResult(file), true));
     }
     menu.push(Item(DismissResult, true));
+    menu.extend([Separator, Item(OpenSearchInEditor, true)]);
     menu
 }
 
@@ -783,6 +785,7 @@ pub fn editor_menu(
     };
     let mut compare = vec![Item(clipboard, true), Item(CompareWithSaved, saved)];
     if in_repo {
+        compare.push(Item(CompareWithPrevious, true));
         compare.push(Item(CompareWithBranch, true));
     }
     menu.extend([

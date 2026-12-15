@@ -95,9 +95,15 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
 /// 悬停色。
 fn draw_pick_row(app: &App, frame: &mut Frame<'_>, row: Rect, i: usize, clip: Rect) {
     let p = &*app.palette;
+    let hovered = app.pointer.hover == Hover::PickerRow(i)
+        || matches!(
+            app.pointer.hover,
+            Hover::PickerPart(crate::app::PickerPart::ConfigureShortcut(hit))
+                if app.overlays.picker.hits.get(i) == Some(&hit)
+        );
     let color = if i == app.overlays.picker.selected {
         p.selected_inactive
-    } else if app.pointer.hover == Hover::PickerRow(i) {
+    } else if hovered {
         p.hover
     } else {
         return;
@@ -174,6 +180,9 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         } else if app_mut.overlays.picker.languages {
             let count = app_mut.editor.languages().len();
             t!("workspace-picker-languages", count = count)
+        } else if app_mut.overlays.picker.wsl_distros {
+            let count = crate::system::wsl_distributions().len();
+            t!("workspace-picker-wsl", count = count)
         } else if let Some(list) = &app_mut.overlays.picker.python {
             let count = list.found.len();
             t!("terminal-python-count", count = count)
@@ -223,6 +232,8 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         t!("workspace-picker-snippets-placeholder")
     } else if app.overlays.picker.languages {
         t!("workspace-picker-languages-placeholder")
+    } else if app.overlays.picker.wsl_distros {
+        t!("workspace-picker-wsl-placeholder")
     } else if app.overlays.picker.python.is_some() {
         t!("terminal-python-placeholder")
     } else if app.overlays.picker.notices {
@@ -282,6 +293,10 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         draw_language_rows(app, frame, &parts);
         return;
     }
+    if app.overlays.picker.wsl_distros {
+        draw_wsl_rows(app, frame, &parts);
+        return;
+    }
     if app.overlays.picker.python.is_some() {
         draw_python_rows(app, frame, &parts);
         return;
@@ -291,7 +306,7 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     if app.picker_lists_commands() || app.overlays.picker.snippets {
-        draw_palette_rows(app, frame, &parts);
+        app.hits.picker_parts = draw_palette_rows(app, frame, &parts);
         return;
     }
     if app.picker_lists_symbols() {
@@ -572,10 +587,15 @@ fn draw_vim_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
 
 /// 绘制命令面板的结果列表：命令名，其后是淡色的英文名，右侧是快捷键；最近执行过的命令
 /// 分组的第一行标注「最近使用」。
-fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
+fn draw_palette_rows(
+    app: &App,
+    frame: &mut Frame<'_>,
+    parts: &PickerParts,
+) -> Vec<(Rect, crate::app::PickerPart)> {
     let p = &*app.palette;
     let snippets = app.overlays.picker.snippets;
     let list = parts.list;
+    let mut hit_parts = Vec::new();
     if app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
         ui_text(
@@ -591,7 +611,7 @@ fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
             p.text_dim,
             list,
         );
-        return;
+        return hit_parts;
     }
 
     let scroll = drawn_scroll(app.overlays.picker.scroll);
@@ -624,6 +644,28 @@ fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
         draw_pick_row(app, frame, row, i, clip);
 
         let mut right = row.right() - 14.0;
+        if !snippets && app.palette_shortcut_row(index).is_some() {
+            let part = crate::app::PickerPart::ConfigureShortcut(index);
+            let btn = Rect::new(
+                row.right() - 10.0 - 22.0,
+                row.y + (row.h - 22.0) / 2.0,
+                22.0,
+                22.0,
+            );
+            let on = app.pointer.hover == Hover::PickerPart(part);
+            let active =
+                on || i == app.overlays.picker.selected || app.pointer.hover == Hover::PickerRow(i);
+            let hit = btn.intersect(clip);
+            if hit.w > 0.0 && hit.h > 0.0 {
+                hit_parts.push((hit, part));
+            }
+            if active {
+                draw_button(frame, p, btn, clip, on, false);
+                let color = if on { p.text } else { p.text_muted };
+                icons::keyboard(frame, center(btn), color, clip);
+            }
+            right = btn.x - 8.0;
+        }
         if let Some(label) = source {
             let label = ellipsize(frame, label, app.fonts.ui_small, row.w * 0.25);
             right -= frame.measure(Font::ui(app.fonts.ui_small), &label);
@@ -658,6 +700,7 @@ fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
             marked_label(frame, app, size, at, &english, &marked, p.text_dim, clip);
         }
     }
+    hit_parts
 }
 
 /// 绘制语言列表：每行开头是这种语言的文件的图标，名字中命中查询的字标出，右侧淡色写出
@@ -713,6 +756,48 @@ fn draw_language_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
         let at = (row.x + PICKER_TEXT_X, row);
         let clip = Rect::new(clip.x, clip.y, (right - clip.x).max(0.0), clip.h);
         marked_label(frame, app, app.fonts.ui, at, title, &marked, p.text, clip);
+    }
+}
+
+/// 绘制 WSL 发行版列表：每行开头是目录图标，名字中命中查询的字标出。
+fn draw_wsl_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
+    let p = &*app.palette;
+    let list = parts.list;
+    if app.overlays.picker.hits.is_empty() {
+        let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
+        let message = t!("workspace-picker-no-matching-wsl");
+        ui_text(
+            frame,
+            app,
+            list.x + PICKER_TEXT_X,
+            row,
+            message,
+            p.text_dim,
+            list,
+        );
+        return;
+    }
+    let scroll = drawn_scroll(app.overlays.picker.scroll);
+    let distros = crate::system::wsl_distributions();
+    for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
+        let Some(name) = distros.get(app.overlays.picker.hits[i]) else {
+            continue;
+        };
+        let row = parts.row(i, scroll);
+        let clip = row.intersect(list);
+        draw_pick_row(app, frame, row, i, clip);
+        let cy = icon_center_y(app, row, app.fonts.ui);
+        let x = row.x + PICKER_ICON_X + (icons::FILE_WIDTH - icons::FOLDER_WIDTH) / 2.0;
+        icons::folder(frame, (x, cy - 6.0), false, p.folder, clip);
+        let marked = app.wsl_matched(i);
+        let at = (row.x + PICKER_TEXT_X, row);
+        let clip = Rect::new(
+            clip.x,
+            clip.y,
+            (row.right() - 14.0 - clip.x).max(0.0),
+            clip.h,
+        );
+        marked_label(frame, app, app.fonts.ui, at, name, &marked, p.text, clip);
     }
 }
 

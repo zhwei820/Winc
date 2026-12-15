@@ -139,7 +139,7 @@ impl App {
         };
         match Client::start(&path, wake) {
             Ok(client) => {
-                client.send(&ToHelper::Theme(theme_colors(&self.palette)));
+                client.send(&ToHelper::Theme(theme_colors(&self.terminal_palette())));
                 self.terminal.client = Some(client);
                 self.terminal.error = None;
             }
@@ -393,7 +393,7 @@ impl App {
     /// 主题变了：告诉辅助进程，程序再来问颜色时答新的。
     pub(crate) fn terminal_theme_changed(&mut self) {
         if let Some(client) = &self.terminal.client {
-            client.send(&ToHelper::Theme(theme_colors(&self.palette)));
+            client.send(&ToHelper::Theme(theme_colors(&self.terminal_palette())));
         }
     }
 
@@ -727,6 +727,9 @@ impl App {
             self.move_terminal_tab_to_editor(id, drop);
         }
         self.retire_run_tabs(replaced);
+        if waiting {
+            self.note_active_terminal_tab();
+        }
         self.drop_other_tab_state();
         self.fetch_terminal_history();
     }
@@ -913,6 +916,11 @@ impl App {
                 Event::Link(link, uri) => {
                     if let Some(tab) = t.by_id(id) {
                         tab.set_link(link, uri);
+                    }
+                }
+                Event::Graphics(gfx) => {
+                    if let Some(tab) = t.by_id(id) {
+                        tab.images.apply(gfx);
                     }
                 }
                 Event::Cwd(path) => {

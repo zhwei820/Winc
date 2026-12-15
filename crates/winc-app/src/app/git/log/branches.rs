@@ -90,9 +90,8 @@ impl App {
         self.git.log.branches_due = Some((id, Instant::now() + BRANCHES_DELAY));
     }
 
-    /// 分支面板里的各行：最上面是「全部分支」，其余与分支选择器相同，只是没有「最近」一组
-    /// （见 [`without_recent`]）。搜索时用选择器同一套匹配（`needle` / `rate`），并隐去没有
-    /// 命中项的组和「全部分支」等范围行。
+    /// 分支面板里的各行：与分支选择器相同，只是没有「最近」一组（见 [`without_recent`]）。搜索时
+    /// 用选择器同一套匹配（`needle` / `rate`），并隐去没有命中项的组。
     ///
     /// 每帧都要用，分支很多（几千个远程分支）时分组、排序不便宜：按引用版本号和搜索词缓存，
     /// 命中时仅递增 `Rc` 引用计数，不比较整表也不复制各行。
@@ -103,21 +102,20 @@ impl App {
     /// 分支面板里分支、标签和它们的组、目录各行，不含展开的分支下面的提交和文件。
     fn log_ref_rows(&self) -> Rc<[BranchRow]> {
         let text = self.git.log.branch_filter.text();
-        self.ref_rows(text, true, &self.git.log.branch_rows)
+        self.ref_rows(text, &self.git.log.branch_rows)
     }
 
     /// 提交视图分支一组的各行：分支、标签按组排成树（没有「最近」一组，不搜索），展开的分支下面
     /// 是它的提交和文件。
     pub(crate) fn sidebar_branch_rows(&self) -> Rc<[BranchRow]> {
-        self.grow_branch_tree(self.ref_rows("", false, &self.git.log.sidebar_rows))
+        self.grow_branch_tree(self.ref_rows("", &self.git.log.sidebar_rows))
     }
 
-    /// 按搜索文字 `text` 排出分支、标签各行；`scopes` 时没有搜索的时候最上面加「全部分支」等
-    /// 范围行。按引用版本号和搜索词缓存在 `cache` 里，命中时仅递增 `Rc` 引用计数。
+    /// 按搜索文字 `text` 排出分支、标签各行。按引用版本号和搜索词缓存在 `cache` 里，命中时仅递增
+    /// `Rc` 引用计数。
     fn ref_rows(
         &self,
         text: &str,
-        scopes: bool,
         cache: &std::cell::RefCell<BranchRowsCache>,
     ) -> Rc<[BranchRow]> {
         let git = &self.git;
@@ -137,12 +135,7 @@ impl App {
             toggled: &git.branch_folders,
             tags: &git.tags,
         };
-        let mut rows = Vec::new();
-        if scopes && query.is_empty() {
-            rows.extend([BranchRow::All, BranchRow::LocalAll, BranchRow::RemoteAll]);
-        }
-        rows.extend(without_recent(branch_rows(&list)));
-        let rows: Rc<[BranchRow]> = rows.into();
+        let rows: Rc<[BranchRow]> = without_recent(branch_rows(&list)).into();
         *cache = Some((git.refs_version, query, Rc::clone(&rows)));
         rows
     }
@@ -251,8 +244,8 @@ impl App {
         self.relayout();
     }
 
-    /// 点击分支面板的第 `i` 行：「全部分支」不再按分支筛选；分支、标签只看它的提交，已经在看它
-    /// 时改回全部，按住 `⌘` 点时加上或去掉它；组、目录收起或展开（和分支选择器共用）。
+    /// 点击分支面板的第 `i` 行：分支、标签只看它的提交，已经在看它时改回全部，按住 `⌘` 点时加上或
+    /// 去掉它；组、目录收起或展开（和分支选择器共用）。
     pub(super) fn press_log_branch_row(&mut self, i: usize) {
         let Some(row) = self.log_branch_rows().get(i).cloned() else {
             return;
@@ -266,12 +259,6 @@ impl App {
                 self.git.branches.get(*index).map(|b| b.name.clone())
             }
             BranchRow::Tag(index) => self.git.tags.get(*index).cloned(),
-            _ => None,
-        };
-        let scope = match row {
-            BranchRow::All => Some(BranchScope::All),
-            BranchRow::LocalAll => Some(BranchScope::Local),
-            BranchRow::RemoteAll => Some(BranchScope::Remote),
             _ => None,
         };
         let fold = match row {
@@ -302,16 +289,6 @@ impl App {
                     });
                 }
             }
-        } else if let Some(scope) = scope {
-            let next = if scope != BranchScope::All && self.log_branch_scope() == Some(scope) {
-                BranchScope::All
-            } else {
-                scope
-            };
-            self.change_log_query(|q| {
-                q.branches.clear();
-                q.branch_scope = next;
-            });
         }
         self.request_redraw();
     }

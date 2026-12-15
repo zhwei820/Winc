@@ -116,6 +116,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::LspRename => t!("cmd-lsp-rename"),
         MenuCommand::LatexRunRc => t!("latex-rc-run"),
         MenuCommand::ClearRecent => t!("menu-clear-recent"),
+        MenuCommand::ImportKeymapFile => t!("settings-keys-import-file"),
         MenuCommand::RemoveRecentFolder(_)
         | MenuCommand::OpenRecent(_)
         | MenuCommand::ImportKeymap(_)
@@ -154,6 +155,10 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::RightClick(i) => winc_config::TerminalRightClick::ALL
             .get(i)
             .map_or("", |&choice| crate::layout::right_click_label(choice)),
+        MenuCommand::TerminalTheme(i) => winc_config::ThemeChoice::ALL
+            .get(i)
+            .map_or("", |&choice| crate::layout::terminal_theme_label(choice)),
+        MenuCommand::OutlineItem(_) | MenuCommand::OutlineEmpty => "",
         MenuCommand::NewWorktree => t!("menu-new-worktree"),
         MenuCommand::LocationThisWindow => t!("git-location-this-window"),
         MenuCommand::LocationNewWindow => t!("git-location-new-window"),
@@ -283,6 +288,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::ReplaceResult(true) => t!("cmd-replace-all"),
         MenuCommand::ReplaceResult(false) => t!("cmd-replace"),
         MenuCommand::DismissResult => t!("menu-search-dismiss"),
+        MenuCommand::OpenSearchInEditor => t!("workspace-search-tool-open-in-editor"),
         MenuCommand::Table(op) => match op {
             "row-above" => t!("menu-table-insert-row-above"),
             "row" => t!("menu-table-insert-row-below"),
@@ -424,6 +430,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         }
         MenuCommand::CompareWithSaved => t!("menu-compare-with-saved"),
         MenuCommand::CompareWithBranch => t!("menu-compare-with-branch"),
+        MenuCommand::CompareWithPrevious => t!("menu-compare-with-previous"),
         MenuCommand::CompareWithActive => t!("menu-compare-with-active-tab"),
         MenuCommand::FormatSelection => t!("cmd-format-selection"),
         MenuCommand::Fix => t!("cmd-fix"),

@@ -266,6 +266,7 @@ impl App {
         };
         let language = match winc_i18n::locale() {
             winc_i18n::Locale::ZhCn => "Simplified Chinese",
+            winc_i18n::Locale::ZhHant => "Traditional Chinese",
             winc_i18n::Locale::EnUs => "English",
         };
         Some(Setup {

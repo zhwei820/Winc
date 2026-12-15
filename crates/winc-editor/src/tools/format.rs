@@ -16,11 +16,13 @@ mod tools;
 
 pub use crate::tools::shell::Cancel;
 pub use discover::{Listed, Places};
-pub use install::{guide as install_guide, knows as knows_how_to_install};
+pub use install::{
+    LspInstall, LspInstallStatus, guide as install_guide, knows as knows_how_to_install,
+};
 pub use place::ToolPlace;
 pub use required::ProgramDirs;
-pub(crate) use tools::find_in_bins;
 pub use tools::{Auto, PRESETS, Preset, Survey, presets, presets_for};
+pub(crate) use tools::{find_in_bins, find_in_project};
 
 /// 把可以任选其一的工具名写成一句话中的并列项：最后两个之间写「或」，其余用顿号（英文逗号）。
 pub fn tool_list(names: &[&str]) -> String {
@@ -291,7 +293,7 @@ impl Plan {
             return Err(FormatError::Failed(t!("format-command-empty").to_owned()));
         };
         let place = ToolPlace::of(file);
-        let exact_program = plugin && place.plugin_windows();
+        let exact_program = plugin && place.windows_programs();
         if exact_program {
             *name = winc_config::plugin::windows_program(name).into_owned();
         }
@@ -368,9 +370,13 @@ impl Plan {
                     Origin::Settings,
                 )
                 .ok()?;
-                plan.range = self.range.clone();
                 plan.language = self.language;
                 plan.task = self.task;
+                if let Some(range) = &self.range
+                    && let Err(e) = plan.restrict(range)
+                {
+                    return Some(Err(e));
+                }
                 return Some(Ok(plan));
             }
         }
@@ -417,7 +423,9 @@ impl Plan {
         if !self.is_guess()
             && let Err(unsupported) = self.range_args()
         {
-            if self.auto.is_some() || self.args.iter().any(|a| a == ESLINT_DRY_RUN) {
+            if (self.auto.is_some() && self.language != "Markdown")
+                || self.args.iter().any(|a| a == ESLINT_DRY_RUN)
+            {
                 return Err(unsupported);
             }
             if passes_file(&self.args) || uses_temp_file(&self.args) {
@@ -439,6 +447,14 @@ impl Plan {
     /// 返回只格式化一部分时加在命令末尾的参数；工具不支持时返回原因。
     fn range_args(&self) -> Result<&'static [&'static str], FormatError> {
         let tool = self.tool();
+        // Prettier 的 `--range-start`/`--range-end` 不支持 Markdown（返回原文不变），
+        // 交由调用方按片段切出所选内容格式化。
+        if tool == "prettier" && self.language == "Markdown" {
+            return Err(FormatError::Unavailable(t!(
+                "format-no-range",
+                tool = tool.as_ref()
+            )));
+        }
         tools::range_args(&tool, &self.args)
             .ok_or_else(|| FormatError::Unavailable(t!("format-no-range", tool = tool.as_ref())))
     }

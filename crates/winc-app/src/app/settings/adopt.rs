@@ -87,7 +87,11 @@ impl App {
         let lsp_servers = old.lsp_servers != new.lsp_servers;
         let extension_languages = old.extension_languages != new.extension_languages;
         let terminal_position = old.terminal_right != new.terminal_right;
-        if old.remote_hosts != new.remote_hosts {
+        let terminal_theme = old.terminal_theme != new.terminal_theme;
+        if old.remote_hosts != new.remote_hosts
+            || old.remote_server_dir != new.remote_server_dir
+            || old.remote_env != new.remote_env
+        {
             crate::app::remote::hosts::install(new);
         }
 
@@ -101,9 +105,15 @@ impl App {
         if zoom {
             self.apply_zoom();
         }
+        if terminal_theme {
+            self.terminal_theme_changed();
+        }
         if let Some(width) = tab_width {
             self.editor.tab_width = width;
             self.ensure_caret_visible();
+        }
+        if old.app_icon != self.config.app_icon {
+            self.app_icon_changed();
         }
         if theme {
             self.apply_theme(self.config.theme.unwrap_or(ThemeChoice::Auto));
@@ -174,6 +184,9 @@ impl App {
             || old.network_proxy != self.config.network_proxy
         {
             winc_editor::proxy::configure(&self.config);
+        }
+        if old.word_separators != self.config.word_separators {
+            winc_core::movement::set_word_separators(self.config.word_separators.as_deref());
         }
         if images {
             self.preview.markdown.forget_images();

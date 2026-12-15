@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://niox1337.github.io/winc-plugin-docs/schema/plugin.schema.json",
+  "$id": "https://winc.si/schema/plugin.schema.json",
   "title": "Winc plugin manifest",
   "description": "The plugin.json file of a declarative Winc plugin.",
   "type": "object",
@@ -268,7 +268,7 @@
         "languageServers": {
           "description": "Language server commands.",
           "type": "array",
-          "items": { "$ref": "#/$defs/tool" }
+          "items": { "$ref": "#/$defs/languageServer" }
         },
         "formatters": {
           "description": "Formatter commands that read the document on standard input.",
@@ -349,6 +349,7 @@
       "type": "object",
       "required": ["id"],
       "anyOf": [{ "required": ["name"] }, { "required": ["grammar"] }],
+      "not": { "required": ["extends", "grammar"] },
       "properties": {
         "language": false,
         "id": {
@@ -373,8 +374,12 @@
           "$ref": "#/$defs/editor"
         },
         "grammar": {
-          "description": "Grammar file relative to the plugin folder. Fields given here override the grammar.",
+          "description": "Grammar file relative to the plugin folder. Fields given here override the grammar. Not allowed together with extends.",
           "$ref": "#/$defs/relativePath"
+        },
+        "extends": {
+          "description": "Identifier of a built-in language whose highlighting and editing settings the language reuses. Fields given here override them. The language keeps its own identifier, so settings, language servers, formatters and snippets of the built-in language don't apply to it. Not allowed together with grammar.",
+          "$ref": "#/$defs/identifier"
         },
         "lineComments": {
           "description": "Line comment markers.",
@@ -457,6 +462,19 @@
           "description": "Whether documents are formatted when saved.",
           "type": "boolean"
         }
+      }
+    },
+    "languageServer": {
+      "type": "object",
+      "required": ["language", "command"],
+      "properties": {
+        "language": { "$ref": "#/$defs/identifier" },
+        "command": { "type": "string", "minLength": 1 },
+        "args": { "$ref": "#/$defs/stringList" },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "platforms": { "$ref": "#/$defs/platforms" },
+        "localBin": { "$ref": "#/$defs/tool/properties/localBin" },
+        "when": { "$ref": "#/$defs/tool/properties/when" }
       }
     },
     "tool": {

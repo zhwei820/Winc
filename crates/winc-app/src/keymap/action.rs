@@ -21,10 +21,14 @@ pub enum Action {
     GoToDefinition,
     /// 转到光标处符号的实现，只由语言服务器查找。
     GoToImplementation,
+    /// 转到光标处符号的父级类型或接口，只由语言服务器查找。
+    GoToSupertypes,
     /// 转到光标处符号的声明。
     GoToDeclaration,
     /// 转到光标处符号的类型定义。
     GoToTypeDefinition,
+    /// 在 C/C++/Objective-C 头文件与源文件之间切换。
+    SwitchHeaderSource,
     OpenLink,
     FindReferences,
     GoBack,
@@ -33,6 +37,8 @@ pub enum Action {
     JumpHistory,
     Settings,
     ExportSettings,
+    /// 打开全局配置文件（`config.json`）。
+    OpenConfigFile,
     ImportSettings,
     ReleaseNotes,
     RecentNotices,
@@ -46,11 +52,17 @@ pub enum Action {
     EditProjectSnippets,
 
     NewFile,
+    /// 在当前文件或选中项所在目录中新建文件。
+    NewFileInCurrentFolder,
+    /// 在当前工作区根目录中新建文件。
+    NewFileInRoot,
     NewWindow,
     /// 从磁盘重新加载：重新扫描打开的目录，按磁盘核对已打开的文档，重启中断的监视。
     ReloadFromDisk,
     OpenFile,
     OpenFolder,
+    /// 选择 WSL 发行版中的目录并打开（仅 Windows 且已安装发行版时可用）。
+    OpenWslFolder,
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
     /// 把窗口中的目录另存为项目文件。
@@ -310,6 +322,8 @@ pub enum Action {
     OpenSelected,
     PreviewSelected,
     FindInFolder,
+    /// 折叠文件树中的所有已展开目录。
+    CollapseAllFolders,
 
     ToggleSidebar,
     FocusSidebar,
@@ -439,6 +453,8 @@ pub enum Action {
     GitFileHistory,
     /// 将当前文件与指定分支或标签中的版本比较。
     GitCompareWithBranch,
+    /// 将当前文件与上一版本比较。
+    GitCompareWithPrevious,
     /// 当前文件中选中的几行的历史。
     GitSelectionHistory,
     /// 在远程仓库的网页中打开当前文件，定位到所选的几行。
@@ -588,11 +604,25 @@ impl Action {
     /// 返回没有预设快捷键时，自定义绑定的生效范围。
     pub(crate) fn unbound_scope(self) -> super::When {
         match self {
-            Self::CopyAsPrompt => super::When::Tree,
+            Self::CopyAsPrompt | Self::FindInFolder => super::When::Tree,
             Self::DiffCopyToLeft
             | Self::DiffCopyToRight
+            | Self::GoToSupertypes
             | Self::GoToDeclaration
-            | Self::GoToTypeDefinition => super::When::Editor,
+            | Self::GoToTypeDefinition
+            | Self::SwitchHeaderSource
+            | Self::SendToTerminal => super::When::Editor,
+            Self::RenameTerminal
+            | Self::SplitTerminal
+            | Self::MoveTerminalToGroup
+            | Self::MoveTerminalToOtherDock
+            | Self::MoveTerminalToEditor
+            | Self::MoveTerminalToPanel
+            | Self::NextTerminalPane
+            | Self::PreviousTerminalPane
+            | Self::MaximizeTerminal
+            | Self::ToggleTerminalPosition => super::When::Terminal,
+            _ if self.group() == super::Group::Edit => super::When::Editor,
             _ => super::When::Global,
         }
     }
@@ -717,12 +747,19 @@ impl Action {
 
     /// 焦点在终端里时，带 ⌘ 的全局快捷键是否还作用于这个命令。
     ///
-    /// 编辑和查找的命令针对编辑区里的文档，在终端里按下不能改到看不见的文档，交给终端
-    /// （粘贴由终端自己处理；复制、全选在终端里另有绑定）。按最近使用切换标签页的两个方向都
-    /// 交给终端：其默认键单按 `Ctrl`，正向本来就交给终端程序。
+    /// 编辑和文档内查找的命令针对编辑区里的文档，在终端里按下不能改到看不见的文档，交给终端
+    /// （粘贴由终端自己处理；复制、全选在终端里另有绑定；全局「在文件中查找/替换」不依赖编辑区
+    /// 文档，在终端里同样可用）。按最近使用切换标签页的两个方向都交给终端：其默认键单按 `Ctrl`，
+    /// 正向本来就交给终端程序。
     pub fn reaches_terminal(self) -> bool {
         let switch = matches!(self, Action::SwitchTab | Action::SwitchTabBack);
-        self == Action::Paste || !switch && !matches!(self.group(), Group::Edit | Group::Find)
+        let global_search = matches!(
+            self,
+            Action::FindInFiles | Action::OpenSearchDialog | Action::ReplaceInFiles
+        );
+        self == Action::Paste
+            || global_search
+            || !switch && !matches!(self.group(), Group::Edit | Group::Find)
     }
 
     /// 是否在命令面板中列出。

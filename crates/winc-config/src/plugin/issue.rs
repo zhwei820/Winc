@@ -506,6 +506,8 @@ pub(crate) enum Reason {
     NotSvg,
     /// 新语言的标识是内置语言。
     BuiltInLanguage(String),
+    /// `extends` 指定的语言不是内置语言。
+    NotBuiltInLanguage(String),
     /// 执行目标的写法无效。
     BadTarget(String),
     /// 目标既不是内置命令，也不是本插件的命令。
@@ -1110,6 +1112,13 @@ impl Reason {
                     value = quoted(value)
                 )
             }
+            Self::NotBuiltInLanguage(value) => {
+                t!(
+                    "config-plugin-not-built-in-language",
+                    key = key,
+                    value = quoted(value)
+                )
+            }
             Self::BadTarget(value) => {
                 t!("config-plugin-bad-target", key = key, value = quoted(value))
             }
@@ -1257,11 +1266,14 @@ impl Reason {
 }
 
 /// 返回 `allowed` 中与 `key` 拼写相近的键：只差大小写，或编辑距离不超过 2。
-pub(crate) fn suggestion(key: &str, allowed: &'static [&'static str]) -> Option<&'static str> {
+pub(crate) fn suggestion(
+    key: &str,
+    allowed: impl IntoIterator<Item = &'static str>,
+) -> Option<&'static str> {
     let lower = key.to_ascii_lowercase();
     allowed
-        .iter()
-        .copied()
+        .into_iter()
+        .filter(|name| lower.len().abs_diff(name.len()) <= 2 || !key.is_ascii())
         .map(|name| (distance(&lower, &name.to_ascii_lowercase()), name))
         .filter(|(distance, name)| *distance <= 2.min(name.len() / 2))
         .min_by_key(|(distance, _)| *distance)
@@ -1295,9 +1307,12 @@ pub(crate) fn unknown_keys(item: &Json, allowed: &'static [&'static str]) -> Vec
         .keys()
         .filter(|key| !allowed.contains(&key.as_str()))
         .map(|key| {
-            Issue::from(Reason::UnknownKey(suggestion(key, allowed), allowed))
-                .at(key)
-                .on_key()
+            Issue::from(Reason::UnknownKey(
+                suggestion(key, allowed.iter().copied()),
+                allowed,
+            ))
+            .at(key)
+            .on_key()
         })
         .collect()
 }

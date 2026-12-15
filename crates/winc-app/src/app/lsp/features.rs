@@ -120,13 +120,15 @@ pub(super) enum Feature {
         /// 发起请求时光标所在的名字。
         name: String,
     },
+    /// 切换 C/C++/Objective-C 头文件与源文件（`textDocument/switchSourceHeader`），无结果时回退到本地查找。
+    SwitchSourceHeader,
 }
 
 impl Feature {
     /// 返回用于取消同类请求的类别。互不替换的请求返回 `None`，以 [`Lane::Each`] 为键保存。
     fn lane(&self) -> Option<Lane> {
         let lane = match self {
-            Self::Navigate { .. } => Lane::Navigation,
+            Self::Navigate { .. } | Self::SwitchSourceHeader => Lane::Navigation,
             Self::Format => Lane::Format,
             Self::Hover => Lane::Hover,
             Self::Signature => Lane::Signature,
@@ -308,7 +310,9 @@ impl App {
         let g = completion_active
             .then(|| self.lsp_completion_doc_tick(now))
             .flatten();
-        let d = actions.then(|| self.lsp_action_tick(now)).flatten();
+        let d = (actions || self.lsp_enabled() && self.active_config_fix().is_some())
+            .then(|| self.lsp_action_tick(now))
+            .flatten();
         let e = semantic.then(|| self.lsp_semantic_tick(now)).flatten();
         let f = symbols.then(|| self.lsp_symbols_tick(now)).flatten();
         let h = (inlays && self.lsp_inlays_enabled())
@@ -756,7 +760,7 @@ impl App {
             if let Feature::Navigate { goal, name } = pending.feature {
                 self.in_active_diff(|app| {
                     app.in_diff_navigation(|app| {
-                        app.lsp_navigation_result(goal, name, wake, encoding, result)
+                        app.lsp_navigation_result(key, goal, name, wake, encoding, result)
                     })
                 });
             }
@@ -837,7 +841,10 @@ impl App {
             }
 
             Feature::Navigate { goal, name } => {
-                self.lsp_navigation_result(goal, name, wake, encoding, result);
+                self.lsp_navigation_result(key, goal, name, wake, encoding, result);
+            }
+            Feature::SwitchSourceHeader => {
+                self.switch_header_source_result(result);
             }
         }
     }
@@ -854,8 +861,12 @@ fn unanswered(result: &Result<Response, RequestError>) -> bool {
         Ok(
             Response::Definition(places)
             | Response::Navigation(places)
-            | Response::References(places),
+            | Response::References(places)
+            | Response::Interactive(InteractiveResponse::Locations(places)),
         ) => places.is_empty(),
+        Ok(Response::Interactive(InteractiveResponse::TypeHierarchyItems(items))) => {
+            items.is_empty()
+        }
         Ok(Response::Interactive(InteractiveResponse::Signature(signature))) => signature.is_none(),
         Ok(Response::Interactive(InteractiveResponse::Symbols(symbols))) => symbols.is_empty(),
         Ok(_) => false,

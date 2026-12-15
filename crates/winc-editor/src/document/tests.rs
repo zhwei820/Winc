@@ -23,7 +23,7 @@ fn atomic_writes_use_a_fresh_private_temporary_file() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
 
     // 临时文件新建时只有所有者可读写，写入完成后改为原文件的权限。
-    write_atomic(&path, false, true, |out| {
+    write_atomic(&path, false, true, false, |out| {
         let tmp = fs::read_dir(&dir)
             .unwrap()
             .flatten()
@@ -214,16 +214,16 @@ fn a_file_deleted_on_disk_is_not_saved_quietly() {
     let path = dir.join("a.txt");
     fs::write(&path, "one\n").unwrap();
     let mut doc = Document::open(DocumentId(1), path.clone()).unwrap();
-    assert!(!doc.deleted_on_disk() && doc.can_save_quietly());
+    assert!(!doc.deleted_on_disk() && !doc.is_deleted_on_disk() && doc.can_save_quietly());
 
     // 其他程序删除了文件：不视为修改，文档保留；自动保存不写入，用户手动保存时重新创建。
     fs::remove_file(&path).unwrap();
     assert_eq!(doc.sync_with_disk().unwrap(), DiskChange::Unchanged);
-    assert!(doc.deleted_on_disk() && !doc.can_save_quietly());
+    assert!(doc.deleted_on_disk() && doc.is_deleted_on_disk() && !doc.can_save_quietly());
     assert!(!doc.check_overwrite());
     doc.save().unwrap();
     assert!(path.exists());
-    assert!(!doc.deleted_on_disk() && doc.can_save_quietly());
+    assert!(!doc.deleted_on_disk() && !doc.is_deleted_on_disk() && doc.can_save_quietly());
     fs::remove_dir_all(&dir).unwrap();
 }
 

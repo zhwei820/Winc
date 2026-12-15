@@ -13,8 +13,10 @@ impl Action {
             | GoToLine
             | GoToDefinition
             | GoToImplementation
+            | GoToSupertypes
             | GoToDeclaration
             | GoToTypeDefinition
+            | SwitchHeaderSource
             | OpenLink
             | FindReferences
             | GoBack
@@ -22,6 +24,7 @@ impl Action {
             | JumpHistory
             | Settings
             | ExportSettings
+            | OpenConfigFile
             | ImportSettings
             | ReleaseNotes
             | RecentNotices
@@ -33,8 +36,11 @@ impl Action {
             | InstallShellCommand
             | UninstallShellCommand => Group::General,
             NewFile
+            | NewFileInCurrentFolder
+            | NewFileInRoot
             | OpenFile
             | OpenFolder
+            | OpenWslFolder
             | OpenProject
             | AddFolder
             | SaveProjectAs
@@ -214,7 +220,8 @@ impl Action {
             | DeleteFilePermanently
             | OpenSelected
             | PreviewSelected
-            | FindInFolder => Group::Tree,
+            | FindInFolder
+            | CollapseAllFolders => Group::Tree,
             ToggleSidebar
             | FocusSidebar
             | ShowFiles
@@ -293,6 +300,7 @@ impl Action {
             | GitStageFile
             | GitFileHistory
             | GitCompareWithBranch
+            | GitCompareWithPrevious
             | GitSelectionHistory
             | GitOpenFileInRemote
             | GitBlame
@@ -394,6 +402,7 @@ impl Action {
             | Action::GitStageFile
             | Action::GitFileHistory
             | Action::GitCompareWithBranch
+            | Action::GitCompareWithPrevious
             | Action::GitSelectionHistory
             | Action::GitOpenFileInRemote
             | Action::GitBlame
@@ -452,8 +461,10 @@ impl Action {
             | Action::EditSnippets
             | Action::EditProjectSnippets => Some(Module::Plugins),
             Action::GoToImplementation
+            | Action::GoToSupertypes
             | Action::GoToDeclaration
             | Action::GoToTypeDefinition
+            | Action::SwitchHeaderSource
             | Action::LspStart
             | Action::LspStop
             | Action::LspRestart

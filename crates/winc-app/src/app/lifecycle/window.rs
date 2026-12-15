@@ -11,6 +11,12 @@ use crate::app::scroll::set_scroll_line;
 /// 取默认字号下约三行的高度：文本的滚动测量每帧滚动三行。
 const BENCH_PREVIEW_STEP: f32 = 60.0;
 
+/// 窗口持续不可见（最小化或完全被遮挡）满该时长后，释放可重建的预览位图缓存。
+///
+/// 60 秒长于常规窗口切换（`Cmd+Tab`），避免切回时闪烁；长时间放后台时释放 PDF、Markdown 图片
+/// 与大图缩放等位图缓存。
+const UNSEEN_RECLAIM_DELAY: Duration = Duration::from_secs(60);
+
 impl App {
     /// 当前窗口是否是独立的设置窗口。
     pub(crate) fn is_settings_window(&self) -> bool {
@@ -129,6 +135,9 @@ impl App {
     /// 打开 `targets` 里的文件（目录跳过：已经是本窗口的目录），`文件:行:列` 跳到该位置，再把
     /// 窗口切到前台。
     pub(crate) fn open_files(&mut self, targets: &[crate::cli::Target]) {
+        if self.window.hidden && !self.store.problems.is_empty() {
+            self.refresh_config_notice(true);
+        }
         for target in targets {
             if self.is_folder(&target.path) {
                 continue;
@@ -166,19 +175,66 @@ impl App {
         {
             link.set_running(false);
         }
+        self.sync_unseen_reclaim();
         self.window.minimized
     }
 
     /// 窗口变得完全看不见或又看得见（`WindowEvent::Occluded`）。
     pub(super) fn set_occluded(&mut self, occluded: bool) {
         self.window.occluded = occluded;
+        if occluded {
+            self.frame.after_paint = None;
+        }
         let unseen = self.unseen();
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_occluded(unseen);
         }
+        self.sync_unseen_reclaim();
         if !occluded {
             self.request_redraw();
         }
+    }
+
+    /// 各窗格是否存在可释放的预览位图缓存。
+    fn has_reclaimable_preview_bitmaps(&self) -> bool {
+        self.preview.has_reclaimable_bitmaps()
+            || self
+                .parked_previews()
+                .any(crate::app::preview::PanePreview::has_reclaimable_bitmaps)
+    }
+
+    /// 根据当前可见性更新后台位图回收的计时状态：进入不可见且存在可回收位图时开始计时，恢复可见时取消。
+    fn sync_unseen_reclaim(&mut self) {
+        if self.unseen() {
+            if matches!(self.window.unseen_reclaim, UnseenReclaim::Visible)
+                && self.has_reclaimable_preview_bitmaps()
+            {
+                self.window.unseen_reclaim =
+                    UnseenReclaim::Pending(Instant::now() + UNSEEN_RECLAIM_DELAY);
+            }
+        } else {
+            self.window.unseen_reclaim = UnseenReclaim::Visible;
+        }
+    }
+
+    /// 窗口持续不可见满 [`UNSEEN_RECLAIM_DELAY`] 时释放各窗格的预览位图缓存，返回下一次唤醒时刻。
+    pub(super) fn unseen_reclaim_tick(&mut self, now: Instant) -> Option<Instant> {
+        let UnseenReclaim::Pending(at) = self.window.unseen_reclaim else {
+            return None;
+        };
+        if !self.unseen() {
+            self.window.unseen_reclaim = UnseenReclaim::Visible;
+            return None;
+        }
+        if now < at {
+            return Some(at);
+        }
+        self.window.unseen_reclaim = UnseenReclaim::Reclaimed;
+        self.preview.release_bitmaps();
+        for preview in self.parked_previews_mut() {
+            preview.release_bitmaps();
+        }
+        None
     }
 
     /// 本窗口的字体和字形缓存，给之后新开的窗口共用。
@@ -229,18 +285,35 @@ impl App {
     /// 最小化期间系统报告的位置不在屏幕上，Windows 上为 (-32000, -32000)。本窗口隐藏，
     /// 或最小化且没有记下正常显示的位置时返回 `None`，新窗口改用上次关闭窗口时记下的位置。
     pub(crate) fn cascade_from(&self) -> Option<((f64, f64), f64)> {
+        let bounds = self.window_bounds()?;
+        Some((
+            super::placement::cascaded(bounds.position, bounds.scale),
+            bounds.scale,
+        ))
+    }
+
+    /// 返回本窗口的外框范围；用于将独立设置窗口居中显示在来源窗口所在的显示器上。隐藏或无法取得
+    /// 有效位置时返回 `None`。
+    pub(crate) fn window_bounds(&self) -> Option<super::WindowBounds> {
         let window = self.window.handle.as_ref()?;
         if self.window.hidden {
             return None;
         }
-        let (at, scale) = if window.is_minimized() == Some(true) {
+        if window.is_minimized() == Some(true) {
             let frame = self.window.frame?;
-            (frame.position?, frame.scale)
-        } else {
-            let at = window.outer_position().ok()?;
-            ((f64::from(at.x), f64::from(at.y)), window.scale_factor())
-        };
-        Some((super::placement::cascaded(at, scale), scale))
+            return Some(super::WindowBounds {
+                position: frame.position?,
+                size: (frame.width * frame.scale, frame.height * frame.scale),
+                scale: frame.scale,
+            });
+        }
+        let at = window.outer_position().ok()?;
+        let size = window.outer_size();
+        Some(super::WindowBounds {
+            position: (f64::from(at.x), f64::from(at.y)),
+            size: (f64::from(size.width), f64::from(size.height)),
+            scale: window.scale_factor(),
+        })
     }
 
     /// 窗口建不起来（系统窗口或渲染器）：还有别的窗口时只放弃这一个（标成关掉，应用层去掉它），
@@ -361,6 +434,7 @@ impl App {
         }
         // 关着时系统当它看不见；显示之前先画好一帧，不等 `Occluded(false)`。
         self.set_occluded(false);
+        self.ensure_open_terminal_tab();
         self.relayout();
         self.request_redraw();
         self.redraw();
@@ -940,13 +1014,39 @@ impl App {
         }
     }
 
+    /// 同步绘制是否要改为等合成器的帧回调：Wayland 上合成器还占着窗口的缓冲时，呈现会一直等到
+    /// 它释放，而所有窗口共用一个界面线程。收到帧回调后的重绘（`RedrawRequested`）不会遇到这种
+    /// 等待。
+    pub(in crate::app) fn waits_for_callback(&self) -> bool {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(window) = &self.window.handle {
+            return crate::wayland::is_wayland(window);
+        }
+        false
+    }
+
+    /// 先画一帧再执行 `then`：做 `then` 需要这一帧留下的布局和命中区域。
+    ///
+    /// 需要等帧回调时（见 [`App::waits_for_callback`]）改为请求重绘，`then` 在下一帧画好后
+    /// 执行。
+    pub(in crate::app) fn paint_then(&mut self, then: impl FnOnce(&mut App) + 'static) {
+        if self.waits_for_callback() {
+            self.frame.after_paint = Some(Box::new(then));
+            self.request_redraw();
+        } else {
+            self.paint_now();
+            then(self);
+        }
+    }
+
     /// 绘制一帧并提交。
     ///
     /// 窗口看不见时跳过绘制；当前标签还在后台读取时保留上一帧；绘制后重新判断悬停目标，
     /// 并安排下一帧。
     pub(super) fn redraw(&mut self) {
-        // 看不见时不画（`dirty` 留着），又看得见时再画。
+        // 看不见时不画（`dirty` 留着），又看得见时再画；不再保留过期的帧后回调。
         if self.unseen() {
+            self.frame.after_paint = None;
             return;
         }
         // 切换标签的路径很多，个别没经过 `activate_tab` 的也在绘制之前开始读（见
@@ -1001,6 +1101,9 @@ impl App {
             (self.frame.frame_log).record(elapsed, refresh, size, reclaimed);
         }
         self.refresh_hover();
+        if let Some(then) = self.frame.after_paint.take() {
+            then(self);
+        }
         // 命中测试区域随本帧的布局更新；两帧之间的落指与抬手由 `on_touch` 另行同步。
         #[cfg(windows)]
         self.sync_window_input();
@@ -1010,8 +1113,12 @@ impl App {
         // 等反而常常错过一次刷新。
         let searching =
             self.bars.find.open || self.bars.find.pending_jump.is_some() || self.vim_highlights();
-        self.frame.dirty |=
-            self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
+        // 表格中的查找不推进文本结果：此时不按文本搜索的完成状态要求下一帧。
+        let table = self.table_find_subject()
+            && (self.bars.find.open || self.preview.table_search.has_pending());
+        self.frame.dirty |= self.caches.highlight_pending
+            || (searching && !table && !self.bars.search.is_complete())
+            || self.table_find_scanning();
         // 终端查找同样按时间片进行：这一帧之后再找一个时间片，没找完就马上绘制下一帧。
         self.frame.dirty |= self.terminal_find_tick();
         // 动画帧按显示器的刷新率安排。winit 在 macOS 上请求重画后立即绘制，不等待屏幕刷新，
@@ -1162,6 +1269,18 @@ fn focus_window(window: &Window) {
     window.focus_window();
 }
 
+/// 窗口持续不可见时的预览位图回收状态。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum UnseenReclaim {
+    /// 窗口可见，不计时。
+    #[default]
+    Visible,
+    /// 已进入不可见状态，到达该时刻后释放预览位图缓存。
+    Pending(Instant),
+    /// 本次不可见期间已释放过，恢复可见前不再重复计时。
+    Reclaimed,
+}
+
 /// 系统窗口及其状态：窗口句柄、是否有焦点、是否隐藏、是否由应用绘制窗口按钮、保存的位置。
 pub struct WindowState {
     pub(in crate::app) handle: Option<Arc<Window>>,
@@ -1191,6 +1310,8 @@ pub struct WindowState {
     /// 窗口是否因最小化而尺寸为 0：Windows 上最小化时如此，且不发出 `WindowEvent::Occluded`。
     /// 为真时同样不绘制，也不按 0 尺寸重新排版：按 0 尺寸排版的一帧会改变各区域的滚动位置。
     pub(in crate::app) minimized: bool,
+    /// 窗口持续不可见时的预览位图回收状态（见 [`App::unseen_reclaim_tick`]）。
+    pub(in crate::app) unseen_reclaim: UnseenReclaim,
     /// 关闭时窗口处于全屏：退出全屏完成后再隐藏（见 `App::hide_window`）。
     #[cfg(target_os = "macos")]
     pub(in crate::app) hide_after_fullscreen: bool,
@@ -1234,6 +1355,7 @@ impl Default for WindowState {
             persisted_frame: None,
             occluded: false,
             minimized: false,
+            unseen_reclaim: UnseenReclaim::Visible,
             #[cfg(target_os = "macos")]
             hide_after_fullscreen: false,
             #[cfg(target_os = "macos")]
@@ -1303,5 +1425,130 @@ fn place_split_rows(l: &mut Layout, preview_top: bool, first: f32) {
     };
     for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
         rect.h = height;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn after_paint_is_cleared_on_blur_and_occlusion() {
+        let mut app = App::for_test(
+            winc_editor::Editor::default(),
+            winc_config::Config::default(),
+        );
+        app.frame.after_paint = Some(Box::new(|_| {}));
+        app.focus_changed(false);
+        assert!(app.frame.after_paint.is_none());
+
+        app.frame.after_paint = Some(Box::new(|_| {}));
+        app.set_occluded(true);
+        assert!(app.frame.after_paint.is_none());
+    }
+
+    #[test]
+    fn unseen_reclaim_releases_preview_bitmaps_after_delay() {
+        use winc_preview::image::{Picture, Pixels, Source};
+
+        let mut app = App::for_test(
+            winc_editor::Editor::default(),
+            winc_config::Config::default(),
+        );
+        // Without preview bitmaps, occlusion should not arm a background timer.
+        app.set_occluded(true);
+        assert_eq!(app.window.unseen_reclaim, UnseenReclaim::Visible);
+        app.set_occluded(false);
+
+        let pixels = Arc::new(Pixels {
+            width: 2,
+            height: 2,
+            rgba: vec![255; 16],
+        });
+        let picture = Arc::new(Picture {
+            width: 2,
+            height: 2,
+            format: "PNG",
+            file_size: 16,
+            source: Source::Raster(Pixels {
+                width: 2,
+                height: 2,
+                rgba: vec![255; 16],
+            }),
+            transparent: false,
+            density: 1,
+        });
+        let image_path = PathBuf::from("demo.png");
+
+        app.preview.pdf.rendered.insert(0, Arc::clone(&pixels));
+        app.preview.pdf.thumbs.insert(0, Arc::clone(&pixels));
+        app.preview.markdown.images.insert(
+            image_path.clone(),
+            crate::app::preview::markdown::ImageSlot::Ready {
+                width: 2,
+                height: 2,
+                density: 1,
+                picture: Some(Arc::clone(&picture)),
+                pixels: vec![Arc::clone(&pixels)],
+                drawing: Vec::new(),
+            },
+        );
+        app.preview.picture_cache = Some(crate::app::preview::images::PictureCache {
+            doc: DocumentId(1),
+            picture,
+            sharp: None,
+            base: Some(Pixels {
+                width: 2,
+                height: 2,
+                rgba: vec![255; 16],
+            }),
+        });
+
+        app.set_occluded(true);
+        let deadline = match app.window.unseen_reclaim {
+            UnseenReclaim::Pending(at) => at,
+            other => panic!("expected Pending, got {other:?}"),
+        };
+        assert_eq!(
+            app.unseen_reclaim_tick(deadline - Duration::from_secs(1)),
+            Some(deadline)
+        );
+        assert!(!app.preview.pdf.rendered.is_empty());
+        assert!(app.preview.picture_cache.is_some());
+
+        // Becoming visible before the deadline cancels reclamation without dropping caches.
+        app.set_occluded(false);
+        assert_eq!(app.window.unseen_reclaim, UnseenReclaim::Visible);
+        assert_eq!(
+            app.unseen_reclaim_tick(deadline + Duration::from_secs(1)),
+            None
+        );
+        assert!(!app.preview.pdf.rendered.is_empty());
+
+        // Staying unseen past the deadline releases bitmaps while preserving Markdown slot dimensions.
+        app.set_occluded(true);
+        let deadline = match app.window.unseen_reclaim {
+            UnseenReclaim::Pending(at) => at,
+            other => panic!("expected Pending, got {other:?}"),
+        };
+        assert_eq!(app.unseen_reclaim_tick(deadline), None);
+        assert_eq!(app.window.unseen_reclaim, UnseenReclaim::Reclaimed);
+        assert!(app.preview.pdf.rendered.is_empty());
+        assert!(app.preview.pdf.thumbs.is_empty());
+        assert!(app.preview.picture_cache.is_none());
+        assert!(matches!(
+            app.preview.markdown.images.get(&image_path),
+            Some(crate::app::preview::markdown::ImageSlot::Ready {
+                width: 2,
+                height: 2,
+                picture: None,
+                pixels,
+                ..
+            }) if pixels.is_empty()
+        ));
+
+        // Repeated occlusion events while already reclaimed do not re-arm the timer.
+        app.set_occluded(true);
+        assert_eq!(app.window.unseen_reclaim, UnseenReclaim::Reclaimed);
     }
 }
