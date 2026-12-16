@@ -264,7 +264,10 @@ fn run_with(launch_args: Vec<std::ffi::OsString>) {
         .and_then(winc_config::terminal_outputs_dir)
     {
         let keep = (state.terminal_outputs())
-            .filter(|_| config.terminal_restore_output != Some(false))
+            .filter(|_| {
+                config.terminal_restore_session != Some(false)
+                    && config.terminal_restore_output != Some(false)
+            })
             .map(str::to_owned)
             .collect();
         app::terminal::output::prune_in_background(dir, keep);
@@ -448,7 +451,9 @@ fn run_with(launch_args: Vec<std::ffi::OsString>) {
     winc_editor::proxy::configure(&app.config);
     app.store.config_path = config_path;
     app.config_notice(&problems);
-    app.git.commit.set_flat(!state.commit_tree);
+    app.git
+        .commit
+        .set_flat(!app.config.git_commit_tree.unwrap_or(state.commit_tree));
     let sort = crate::app::CommitSort::from_key(&state.commit_sort);
     app.git.commit.set_sort(sort);
     app.editor.diff_unified = app.config.diff_inline == Some(true);

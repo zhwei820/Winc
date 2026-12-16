@@ -102,7 +102,7 @@ impl App {
             Setting::GitGenerateCommitMessage => {
                 self.config.git_generate_commit_message == Some(true)
             }
-            Setting::GitTree => !self.git.commit.flat(),
+            Setting::GitTree => self.git_commit_tree_on(),
             Setting::GitStagingArea => self.config.git_staging_area == Some(true),
             Setting::GitConfirmCommitAll => self.config.git_confirm_commit_all != Some(false),
             Setting::GitCombinedDiff => self.config.git_combined_diff == Some(true),
@@ -125,6 +125,7 @@ impl App {
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select == Some(true),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close != Some(false),
             Setting::TerminalAutoNewTab => self.config.terminal_auto_new_tab != Some(false),
+            Setting::TerminalRestoreSession => self.config.terminal_restore_session != Some(false),
             Setting::TerminalRestoreOutput => self.config.terminal_restore_output != Some(false),
             Setting::TerminalPrompt => self.config.terminal_prompt != Some(false),
             Setting::TerminalGitEditor => self.config.terminal_git_editor == Some(true),
@@ -142,7 +143,7 @@ impl App {
     /// 切换开关 `setting` 的状态。
     pub(in crate::app) fn settings_toggle(&mut self, setting: Setting) {
         if setting == Setting::StickyScroll {
-            self.caches.sticky_cache = None;
+            self.caches.sticky_cache.clear();
         }
         self.settings_set_switch(setting, !self.switch_on(setting));
     }
@@ -202,7 +203,7 @@ impl App {
             Setting::RenderControlCharacters => {
                 self.config.render_control_characters = Some(on);
                 self.editor.set_render_controls(on);
-                self.caches.sticky_cache = None;
+                self.caches.sticky_cache.clear();
                 self.relayout();
                 self.clamp_scroll();
             }
@@ -272,8 +273,7 @@ impl App {
                 }
             }
             Setting::GitTrustAllRepositories => self.config.git_trust_all_repositories = Some(on),
-            Setting::GitTree if on == self.git.commit.flat() => self.toggle_commit_layout(),
-            Setting::GitTree => {}
+            Setting::GitTree => self.config.git_commit_tree = Some(on),
             Setting::GitStagingArea => self.config.git_staging_area = Some(on),
             Setting::GitConfirmCommitAll => self.config.git_confirm_commit_all = Some(on),
             Setting::GitCombinedDiff => self.config.git_combined_diff = Some(on),
@@ -314,6 +314,7 @@ impl App {
             Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select = Some(on),
             Setting::TerminalConfirmClose => self.config.terminal_confirm_close = Some(on),
             Setting::TerminalAutoNewTab => self.config.terminal_auto_new_tab = Some(on),
+            Setting::TerminalRestoreSession => self.config.terminal_restore_session = Some(on),
             Setting::TerminalRestoreOutput => self.config.terminal_restore_output = Some(on),
             Setting::TerminalPrompt => self.config.terminal_prompt = Some(on),
             Setting::ExpandLongNames => self.config.ui_expand_long_names = Some(on),
@@ -371,6 +372,9 @@ impl App {
         }
         if setting == Setting::DiffIndentHeuristic {
             self.apply_diff_indent_heuristic();
+        }
+        if setting == Setting::GitTree {
+            self.apply_commit_layout();
         }
         if setting == Setting::GitStagingArea {
             self.apply_staging_view();
@@ -430,7 +434,11 @@ impl App {
             }
             self.reload_run_configs();
         }
-        if setting == Setting::TerminalRestoreOutput && !on {
+        if matches!(
+            setting,
+            Setting::TerminalRestoreSession | Setting::TerminalRestoreOutput
+        ) && !on
+        {
             self.stop_terminal_outputs();
         }
         self.save_config();

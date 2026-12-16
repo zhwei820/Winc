@@ -27,6 +27,18 @@ pub enum SettingsPart {
     PluginMenu(usize),
     /// 插件列表的筛选框。
     PluginSearch,
+    /// 插件列表顶部的下划线标签（市场 / 已安装 / 设置）。
+    PluginTab(PluginTab),
+    /// 「已安装」左侧列表中选中某个插件（在右侧展示详情）。
+    PluginSelect(usize),
+    /// 「市场」左侧列表中选中某个社区插件（在右侧展示详情）。
+    CommunitySelect(usize),
+    /// 「市场」右侧详情中的仓库主页链接（`owner/repo ↗`）。
+    CommunityUrl(usize),
+    /// 「市场」右侧详情区的子标签（详情 / 包含插件）。
+    MarketDetailTab(MarketDetailTab),
+    /// 「已安装」右侧详情区的子标签（概览 / 设置 / 快捷键 / 运行记录）。
+    InstalledDetailTab(InstalledDetailTab),
     /// 插件设置页中返回插件列表的路径段。
     PluginBack,
     /// 插件设置页标题行中查看说明文件或更新日志的按钮，参数为安装列表中的序号。
@@ -45,6 +57,8 @@ pub enum SettingsPart {
     Copy(Setting),
     /// 点击后在浏览器中打开的链接。
     Link(Setting),
+    /// 插件页「需要的程序」一行中运行安装命令的「安装」，参数是所在的设置行。
+    RequiredInstall(Setting),
     /// 「快捷键」页的搜索框。
     KeySearch,
     /// 搜索框右端的「录制按键」。
@@ -178,7 +192,7 @@ pub fn settings_thumb(area: Rect, scroll: f32, max: f32) -> Option<Rect> {
 /// 插件目录中可以在只读的阅读标签中查看的文件。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PluginDoc {
-    /// 介绍（`OVERVIEW.md`）。
+    /// 介绍（`OVERVIEW.md`，或与界面语言一致的 `OVERVIEW.zh-CN.md` 这类文件）。
     Overview,
     /// 说明文件（`README.md` 或 `README`）。
     Readme,

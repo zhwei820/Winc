@@ -46,6 +46,8 @@ pub enum EditorRequest {
     CommunityOverview(String, String),
     /// 在阅读标签中显示已读入内存的更新日志：标题、正文。
     Changelog(String, Arc<str>),
+    /// 运行插件命令：命令的完整标识。
+    RunPluginCommand(String),
 }
 
 impl Winc {
@@ -218,6 +220,7 @@ impl Winc {
         app.state = (template.state_path.as_deref())
             .map(State::load_from)
             .unwrap_or_default();
+        app.git.commit.set_flat(!app.git_commit_tree_on());
         app.store.state_path = template.state_path;
         app.backup.root = template.backup_root;
         self.add(key, app);

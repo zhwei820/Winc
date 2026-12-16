@@ -188,7 +188,8 @@ impl ApplicationHandler<UserEvent> for App {
         // 画好，提交后解除遮蔽（见 `App::redraw`）。
         #[cfg(windows)]
         {
-            self.touch.window_input = crate::windows::WindowInput::new(&window);
+            self.touch.window_input =
+                crate::windows::WindowInput::new(&window, self.window.controls);
             // 同时把窗口的圆角偏好设为圆角：标题栏由应用绘制时，系统默认不一定绘制圆角。
             self.window.corners_supported = crate::windows::request_round_corners(&window);
             crate::windows::keep_shadow(
@@ -255,9 +256,14 @@ impl ApplicationHandler<UserEvent> for App {
         let renderer = FrameRenderer::unpooled(renderer);
         self.frame.renderer = Some(renderer);
         self.window.handle = Some(window.clone());
-        // 默认的款式就是可执行文件和应用包自带的图标，不必再设置。
+        // 默认的款式就是可执行文件和应用包自带的图标，窗口上不必再设置。
         if self.app_icon() != winc_config::AppIcon::default() {
             self.apply_window_icon();
+        }
+        // 快捷方式上还留着以前选的款式时，换回默认的图标。
+        #[cfg(windows)]
+        if self.app_icon() == winc_config::AppIcon::default() {
+            self.sync_shortcut_icons();
         }
         self.start_setup_intro();
         self.note_window_frame();
@@ -576,7 +582,7 @@ impl App {
     ///
     /// 焦点移走时，文件树里输入名字的一行和终端标签的改名框随之收尾；输入框已不在时，焦点
     /// 回到文件树和终端。日志已不显示时，日志的输入框把焦点交还编辑区。每个事件处理完之后
-    /// 也核对一次，兜住后台任务的完成。
+    /// 也核对一次，兜住后台任务的完成。焦点离开编辑区时，插件命令输出的卡片随之收起。
     pub(in crate::app) fn settle_focus(&mut self) {
         if self.panels.name_input.is_some() && !self.name_input_holds_focus() {
             self.finish_name_input();
@@ -597,6 +603,7 @@ impl App {
         if matches!(self.focus, Focus::LogFilter | Focus::LogBranchSearch) && !self.log_active() {
             self.focus = Focus::Editor;
         }
+        self.settle_command_popup();
     }
 
     /// 按下的修饰键变为 `state`：按下新的修饰键时收起悬停卡片，指针在语言提示卡片上或其中有
@@ -628,6 +635,7 @@ impl App {
             self.refresh_plugin_secrets();
         } else {
             self.cancel_chord();
+            self.dismiss_command_popup();
             // 离开窗口时关掉窗口内画出来的菜单：回来时它已经不对应当前看到的位置。
             self.dismiss_popup();
             self.close_tab_switch();

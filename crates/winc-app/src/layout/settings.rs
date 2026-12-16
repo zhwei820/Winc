@@ -21,12 +21,13 @@ mod parts;
 mod plugins;
 mod required;
 pub(crate) use plugins::{
-    CommunityPluginRow, CommunityView, PLUGIN_SETTING_INDENT, PROVIDES_GAP, PluginInputsListed,
-    PluginKeyLine, PluginKeysListed, PluginPageRow, PluginRunsListed, PluginShownLine,
-    PluginValueRow, ProvidesLine, ProvidesValue, plugin_check_rect, plugin_detail_lines,
-    plugin_header_menu_rect, plugin_row_menu_rect, plugin_search_rect, provides_layout,
-    shown_lines,
+    CommunityPluginRow, CommunityView, DETAIL_PAD_X, DETAIL_PAD_Y, PLUGIN_SETTING_INDENT,
+    PROVIDES_GAP, PluginInputsListed, PluginKeyLine, PluginKeysListed, PluginPageRow,
+    PluginRunsListed, PluginShownLine, PluginValueRow, ProvidesLine, ProvidesValue,
+    plugin_check_rect, plugin_detail_lines, plugin_header_menu_rect, plugin_row_menu_rect,
+    plugin_search_rect, provides_layout, shown_lines,
 };
+pub use plugins::{InstalledDetailTab, MarketDetailTab, PluginSplit, PluginTab};
 
 pub use about::*;
 pub use choices::*;
@@ -361,6 +362,8 @@ pub enum Setting {
     TerminalConfirmClose,
     /// 打开目录时面板开着而没有可恢复的终端，新开一个（`terminal.autoNewTab`）。
     TerminalAutoNewTab,
+    /// 重新打开目录时恢复上次的终端标签与工作目录（`terminal.restoreSession`）。
+    TerminalRestoreSession,
     /// 重新打开目录时终端先显示上次的输出（`terminal.restoreOutput`）。
     TerminalRestoreOutput,
     /// 用户未设置提示符时使用 winc 的提示符。
@@ -383,6 +386,10 @@ pub enum Setting {
     GitRememberCredentials,
     /// 信任所有仓库的配置（`git.trustAllRepositories`）。
     GitTrustAllRepositories,
+    /// 已信任的单个 Git 仓库（`Listed::git_trusted_repos` 下标），右侧带「撤销」按钮。
+    GitTrustedRepo(usize),
+    /// 清除全部已信任的 Git 仓库。
+    GitClearTrustedRepos,
     /// 光标所在行末尾的追溯提示（`git.inlineBlame`）。
     GitInlineBlame,
     /// 提交视图中的提交历史（`git.commitHistory`）。
@@ -507,8 +514,6 @@ pub enum Setting {
     PluginStarter(PluginStarter),
     /// 请求加载社区插件列表。
     CommunityLoad,
-    /// 社区插件列表的说明。
-    CommunityNotice,
     /// 刷新社区插件列表。
     CommunityRefresh,
     /// 社区插件列表加载中或空列表提示。
@@ -621,6 +626,8 @@ pub struct SettingsView<'a> {
     pub nav_scroll: f32,
     /// 正文的滚动量（像素）。
     pub scroll: f32,
+    /// 插件分栏右侧详情区的滚动量（像素）。
+    pub detail_scroll: f32,
     /// 卡片相对窗口中央的偏移（逻辑像素），见 [`settings_card`]。
     pub offset: (f32, f32),
     /// 是否作为独立设置窗口铺满整个窗口，不画模态卡片边距与关闭按钮。
@@ -707,6 +714,8 @@ pub struct SettingsLayout {
     pub separators: Vec<Rect>,
     /// 各设置行。
     pub rows: Vec<SettingRow>,
+    /// 插件列表页的顶部标签与左右分栏几何；非插件列表页时为 `None`。
+    pub plugin_split: Option<PluginSplit>,
     /// 「关于」页最下方版权与许可声明所在的行；其他页和搜索时为 `None`。
     pub footer: Option<Rect>,
     /// 内容的总高度（像素），用于计算最大滚动量。
@@ -751,6 +760,7 @@ impl SettingsLayout {
             editing,
             nav_scroll,
             scroll,
+            detail_scroll,
             offset,
             standalone,
             nav_top,
@@ -809,6 +819,52 @@ impl SettingsLayout {
         let mut headings = Vec::new();
         let mut separators = Vec::new();
         let mut rows = Vec::new();
+        let mut plugin_split = None;
+
+        if page == SettingsPage::Plugins && !searching && listed.plugin_page.is_none() {
+            rows.push(plugins::plugin_tools_row(
+                header,
+                header::controls_right(header, close, right.right()),
+                measure,
+            ));
+            let res = plugins::compute_plugin_split(
+                body,
+                listed,
+                scroll,
+                detail_scroll,
+                editing,
+                themes,
+                measure,
+            );
+            rows.extend(res.rows);
+            if res.handles_body {
+                let content_h = res.content_h;
+                return SettingsLayout {
+                    card,
+                    nav,
+                    search,
+                    nav_body,
+                    nav_scroll,
+                    nav_max_scroll,
+                    pages,
+                    page,
+                    searching,
+                    header,
+                    plugin_back,
+                    close,
+                    body,
+                    groups,
+                    headings,
+                    separators,
+                    rows,
+                    plugin_split: Some(res.split),
+                    footer: None,
+                    content_h,
+                };
+            }
+            plugin_split = Some(res.split);
+            y = body.y + plugins::PLUGIN_TAB_BAR_H + 14.0 - super::drawn_scroll(scroll);
+        }
 
         let sections = if searching {
             let modules = Modules {
@@ -826,11 +882,13 @@ impl SettingsLayout {
         for section in sections {
             // 插件列表的搜索框和「添加插件」在标题行中，不随正文滚动。
             if section.items == [Setting::InstallPlugin] {
-                rows.push(plugins::plugin_tools_row(
-                    header,
-                    header::controls_right(header, close, right.right()),
-                    measure,
-                ));
+                if plugin_split.is_none() {
+                    rows.push(plugins::plugin_tools_row(
+                        header,
+                        header::controls_right(header, close, right.right()),
+                        measure,
+                    ));
+                }
                 continue;
             }
             if std::mem::replace(&mut placed, true) {
@@ -921,6 +979,7 @@ impl SettingsLayout {
             headings,
             separators,
             rows,
+            plugin_split,
             footer,
             content_h: y + scroll - body.y + SETTINGS_BOTTOM,
         }

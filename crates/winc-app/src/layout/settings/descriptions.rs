@@ -196,6 +196,7 @@ impl Setting {
             Setting::TerminalRightClick => Some(t!("settings-terminal-right-click-desc")),
             Setting::TerminalConfirmClose => Some(t!("settings-terminal-confirm-close-desc")),
             Setting::TerminalAutoNewTab => Some(t!("settings-terminal-auto-new-tab-desc")),
+            Setting::TerminalRestoreSession => Some(t!("settings-terminal-restore-session-desc")),
             Setting::TerminalRestoreOutput => Some(t!("settings-terminal-restore-output-desc")),
             Setting::TerminalPrompt => Some(t!("settings-terminal-prompt-desc")),
             Setting::TerminalGitEditor => Some(t!("settings-terminal-git-editor-desc")),

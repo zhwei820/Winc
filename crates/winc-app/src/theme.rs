@@ -156,8 +156,10 @@ pub struct Palette {
     pub modified_dot: Color,
     /// Git 状态：修改、改名的文件名和行号栏标记。
     pub git_modified: Color,
-    /// Git 状态：新增、未跟踪的文件名和行号栏标记。
+    /// Git 状态：新增（已暂存）的文件名和行号栏标记。
     pub git_added: Color,
+    /// Git 状态：未跟踪的文件名。
+    pub git_untracked: Color,
     /// Git 状态：删除的文件名和行号栏标记。
     pub git_deleted: Color,
     /// Git 状态：有冲突的文件名。
@@ -339,11 +341,11 @@ struct Tokens {
     gutter: [Color; 2],
     error: Color,
     warning: Color,
-    /// Git 状态：修改、新增、删除、冲突。
+    /// Git 状态：修改、新增、删除、冲突、未跟踪。
     ///
     /// 文件名、行号栏标记、差异的底色都从这里来，同一种改动在哪里都是同一个颜色；差异里的删除
     /// 例外，见 [`DELETED_DARK`]。
-    git: [Color; 4],
+    git: [Color; 5],
     /// 当前标签是否带强调色；为 `false` 时是凸起的一块灰。
     tinted_tab: bool,
     /// 语法色：正文、关键字、类型和内建名、字符串、数字、注释、函数、装饰器、属性名、变量展开的起止符。
@@ -477,6 +479,7 @@ impl Palette {
             modified_dot: t.text,
             git_modified: t.git[0],
             git_added: t.git[1],
+            git_untracked: t.git[4],
             git_deleted: t.git[2],
             git_conflict: t.git[3],
             diff_modified: shade(t.git[0], t.card, dark),
@@ -798,6 +801,10 @@ pub const SPIN_SPEED: f32 = 1.25;
 ///
 /// 与 macOS 的悬停提示一致：指针停留约 0.5 s 后出现，扫过按钮时不弹出。
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(500);
+/// 鼠标停在编辑区的名字上多久后向语言服务器查询说明（毫秒）。
+///
+/// 取常见代码编辑器的默认悬停延迟 300 ms：比按钮提示短，说明在鼠标停稳后更快出现。
+pub const LSP_HOVER_DELAY: Duration = Duration::from_millis(300);
 /// 行尾 Git Blame 悬停卡片的延迟（900 ms）：卡片较大、带 diff 预览，比普通按钮提示更克制，避免扫过或点行尾时误触。
 pub const BLAME_HOVER_DELAY: Duration = Duration::from_millis(900);
 /// 鼠标在 Markdown 预览的标题指示条上停留至标题列表展开的时长（毫秒）。
@@ -938,9 +945,8 @@ pub const TRAFFIC_LIGHT_LEFT: f32 = ISLAND_MARGIN + 14.0;
 /// 红绿灯右端（最后一个按钮的右边缘）距窗口左边缘的距离（逻辑像素）的默认值：macOS 26 的
 /// 按钮边长 14、间距 23，即 `TRAFFIC_LIGHT_LEFT + 23 × 2 + 14`。
 ///
-/// 窗口创建后按系统实际摆放的
-/// 位置更新（[`crate::layout::set_traffic_lights_end`]），macOS 15 及更早的间距是 20。非 macOS
-/// 没有红绿灯，为 0。
+/// 窗口创建后各窗口按系统实际摆放的位置各自更新（见 `crate::macos::TrafficLights::end`），
+/// macOS 15 及更早的间距是 20。非 macOS 没有红绿灯，为 0。
 pub const TRAFFIC_LIGHTS_END: f32 = if cfg!(target_os = "macos") {
     TRAFFIC_LIGHT_LEFT + 23.0 * 2.0 + 14.0
 } else {

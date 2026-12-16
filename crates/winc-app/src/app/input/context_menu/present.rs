@@ -144,6 +144,8 @@ impl App {
             MenuTarget::SidebarBranch(index)
         } else if let Some((remote, folder)) = self.sidebar_branch_folder_target(x, y) {
             MenuTarget::BranchFolder(remote, folder)
+        } else if let Some(index) = self.search_dock_context_target(x, y) {
+            MenuTarget::SearchDock(index)
         } else if let Some(i) = self.stash_context_target(x, y) {
             MenuTarget::StashRow(i)
         } else if let Some(oid) = self.history_context_target(x, y) {
@@ -410,32 +412,46 @@ impl App {
                 {
                     menu.insert(at + 1, MenuEntry::Item(MenuCommand::RunScript, true));
                 }
-                // Git 模块开着、文件在仓库里：最后加「与分支比较」和「显示文件历史」，有更改的
-                // 文件再加暂存与回滚。未跟踪的文件和目录再加两种忽略规则的子菜单。
+                // Git 模块开着、项位于某个仓库（主仓或子仓）内：收进「Git」子菜单，提供拉取、
+                // 获取、推送、显示 Git 日志与分支比较，文件另含历史、暂存/回滚与忽略规则。
                 let file_in_repo = (path.as_deref())
                     .filter(|path| kind == Some(EntryKind::File) && self.in_repo(path));
-                if let Some(path) = file_in_repo {
-                    menu.extend([
-                        MenuEntry::Separator,
-                        MenuEntry::Item(MenuCommand::CompareWithPrevious, true),
-                        MenuEntry::Item(MenuCommand::CompareWithBranch, true),
-                        MenuEntry::Item(MenuCommand::FileHistory, true),
-                    ]);
-                    menu.extend(self.git_change_items(path));
-                }
-                let whole_repo = self.tree_repository(path.as_deref()).is_some();
-                if whole_repo {
-                    menu.extend([
-                        MenuEntry::Separator,
-                        MenuEntry::Item(MenuCommand::CompareWithBranch, true),
-                        MenuEntry::Item(MenuCommand::GitAction(Action::GitShowLog), true),
-                    ]);
-                }
+                let containing_repo = self.tree_repository(path.as_deref()).is_some();
                 let ignore = (path.as_deref()).map_or_else(Vec::new, |p| self.ignore_kinds(p));
-                if !ignore.is_empty() && file_in_repo.is_none() && !whole_repo {
+                if containing_repo || file_in_repo.is_some() || !ignore.is_empty() {
+                    let mut git_items = Vec::new();
+                    if containing_repo {
+                        git_items.extend([
+                            MenuEntry::Item(MenuCommand::GitPull, true),
+                            MenuEntry::Item(MenuCommand::GitFetch, true),
+                            MenuEntry::Item(MenuCommand::GitPush, true),
+                            MenuEntry::Separator,
+                            MenuEntry::Item(MenuCommand::GitAction(Action::GitShowLog), true),
+                        ]);
+                        if file_in_repo.is_none() {
+                            git_items.push(MenuEntry::Item(MenuCommand::CompareWithBranch, true));
+                        }
+                    }
+                    if let Some(path) = file_in_repo {
+                        if !git_items.is_empty() {
+                            git_items.push(MenuEntry::Separator);
+                        }
+                        git_items.extend([
+                            MenuEntry::Item(MenuCommand::FileHistory, true),
+                            MenuEntry::Item(MenuCommand::CompareWithPrevious, true),
+                            MenuEntry::Item(MenuCommand::CompareWithBranch, true),
+                        ]);
+                        git_items.extend(self.git_change_items(path));
+                    }
+                    if !ignore.is_empty() {
+                        if !git_items.is_empty() {
+                            git_items.push(MenuEntry::Separator);
+                        }
+                        git_items.extend(ignore_menus(&ignore));
+                    }
                     menu.push(MenuEntry::Separator);
+                    menu.push(MenuEntry::Submenu(t!("menu-git").into(), git_items));
                 }
-                menu.extend(ignore_menus(&ignore));
                 menu
             }
             MenuTarget::Picture => vec![MenuEntry::Item(MenuCommand::CopyImage, true)],
@@ -884,6 +900,19 @@ impl App {
                 let inside = self.relative_path(path).is_some();
                 search_result_menu((m.is_none(), dir, named, inside), g.replace_open)
             }
+            MenuTarget::SearchDock(index) => {
+                let place = self
+                    .search_dialog
+                    .places
+                    .as_ref()
+                    .and_then(|p| p.items.get(*index));
+                let path = place.map(|p| p.path.as_path());
+                let named = path.is_some_and(|p| {
+                    !p.as_os_str().is_empty() && winc_editor::untitled_id(p).is_none()
+                });
+                let inside = path.is_some_and(|p| self.relative_path(p).is_some());
+                docked_search_menu(named, inside)
+            }
             MenuTarget::CommitMore => self.commit_more_menu(),
             MenuTarget::StashRow(i) => {
                 crate::app::git::branch::stash_ops(*i, self.git.branch.running.is_some())
@@ -991,11 +1020,18 @@ impl App {
                 .filter(|(_, remote)| !remote.starts_with('-'))
                 .map(|(i, _)| MenuEntry::Item(MenuCommand::FormRemote(i), true))
                 .collect(),
-            MenuTarget::LogFile(_, path) => log_file_menu(
-                self.may_exist(path),
-                self.relative_path(path).is_some(),
-                self.can_reveal_file(path),
-            ),
+            MenuTarget::LogFile(_, path) => {
+                let in_worktree = self
+                    .log_view()
+                    .and_then(|v| v.compare.as_ref())
+                    .is_some_and(|c| c.worktree);
+                log_file_menu(
+                    self.may_exist(path),
+                    self.relative_path(path).is_some(),
+                    self.can_reveal_file(path),
+                    !in_worktree,
+                )
+            }
             MenuTarget::LogCommits(oids) => {
                 let enabled = self.log_commits_squashable(oids);
                 let pickable = self.log_commits_pickable(oids);
@@ -1052,9 +1088,10 @@ impl App {
                 log_commit_menu(actions, &self.current_branch_label(), branches, &tags)
             }
             MenuTarget::LogColumns => self.log_columns_menu(),
-            MenuTarget::LogDate | MenuTarget::LogPath | MenuTarget::LogAuthor => {
-                self.log_filter_menu(&target)
-            }
+            MenuTarget::LogRepo
+            | MenuTarget::LogDate
+            | MenuTarget::LogPath
+            | MenuTarget::LogAuthor => self.log_filter_menu(&target),
             // 目录菜单不经过这里（`App::open_crumb_menu`）。
             MenuTarget::Folder => return,
             MenuTarget::Location(path, worktree) => self.location_row_menu(path, *worktree),
@@ -1124,7 +1161,7 @@ impl App {
             | MenuTarget::LogCommit(_)
             | MenuTarget::LogCommits(_) => Context::Editor,
             MenuTarget::Terminal(..) | MenuTarget::TerminalTab(_) => Context::Terminal,
-            MenuTarget::SearchResult(..) => Context::Panel,
+            MenuTarget::SearchResult(..) | MenuTarget::SearchDock(_) => Context::Panel,
             MenuTarget::CommitFile(_) | MenuTarget::Repository(_) => Context::Changes,
             _ => Context::Other,
         };

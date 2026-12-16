@@ -25,7 +25,7 @@ pub(super) fn draw_tooltip(app: &mut App, frame: &mut Frame<'_>) {
         .since
         .is_some_and(|since| since.elapsed() >= delay);
     let mut language = None;
-    if !matches!(app.pointer.hover, Hover::LspDiagnostic(_)) {
+    if !matches!(app.pointer.hover, Hover::LspDiagnostic(_)) || app.command_popup_active() {
         app.lsp_note_pointer_card(None);
     }
     if let Some(signature) = app.lsp_signature_card()
@@ -41,6 +41,7 @@ pub(super) fn draw_tooltip(app: &mut App, frame: &mut Frame<'_>) {
         ));
     } else if let Hover::LspDiagnostic(index) = app.pointer.hover
         && rested
+        && !app.command_popup_active()
     {
         // 诊断的下划线或问题圆点：与跳转到诊断时相同的诊断卡片，不遮挡诊断所在的一行；
         // 名字的说明合并在同一张卡片中。
@@ -195,6 +196,10 @@ fn tree_tip(app: &App) -> Option<(Rect, String)> {
 /// 鼠标不在这些按钮上时为 `None`。
 fn button_tip(app: &App) -> Option<(Rect, String)> {
     Some(match app.pointer.hover {
+        Hover::Search(crate::layout::SearchButton::Dock) => (
+            app.layout.search_parts().dock,
+            workspace::search_dialog::dock_name(app).to_owned(),
+        ),
         Hover::Search(button) => (app.layout.search_parts().rect(button), button.label()),
         Hover::TreeTool(tool) => match app.hits.tree_tools.iter().find(|(_, t)| *t == tool) {
             Some(&(button, _)) => {
@@ -395,14 +400,16 @@ fn log_tip(app: &App) -> Option<(Rect, String)> {
                 .collect();
             (hit.0, names.join("\n"))
         }
-        // 分支面板中分支行上的拉取按钮。
-        Hover::Log(target @ crate::app::git::log::LogTarget::PullBranch(i)) => {
+        // 分支面板中分支行左侧的收藏星标按钮。
+        Hover::Log(target @ crate::app::git::log::LogTarget::StarBranch(i)) => {
             let hit = app.hits.log.iter().find(|(_, t)| *t == target)?;
             let branch = app.git.branches.get(app.log_branch_index(i)?)?;
-            (
-                hit.0,
-                t!("git-branch-pull-tip", name = branch.name.as_str()),
-            )
+            let tip = if app.is_favorite_branch(branch) {
+                t!("git-branch-unfavorite")
+            } else {
+                t!("git-branch-favorite")
+            };
+            (hit.0, tip.to_owned())
         }
         // 提交图中线段的目标：点击后跳转到的提交。
         Hover::Log(crate::app::git::log::LogTarget::Line(row, line)) => {
@@ -529,12 +536,44 @@ fn git_tip(app: &App) -> Option<(Rect, String)> {
             let label = crate::layout::with_key(tip, Some(Action::GitShowLog));
             Some((commit_hit(target)?, label))
         }
-        Hover::Log(target @ crate::app::git::log::LogTarget::DetailsToggle) => {
+        Hover::Log(
+            target @ (crate::app::git::log::LogTarget::Refresh
+            | crate::app::git::log::LogTarget::Fetch
+            | crate::app::git::log::LogTarget::CompareWorktree
+            | crate::app::git::log::LogTarget::CherryPick
+            | crate::app::git::log::LogTarget::LocateHead
+            | crate::app::git::log::LogTarget::BranchesToggle
+            | crate::app::git::log::LogTarget::DetailsToggle
+            | crate::app::git::log::LogTarget::Columns
+            | crate::app::git::log::LogTarget::BranchesExpandAll
+            | crate::app::git::log::LogTarget::BranchesCollapseAll),
+        ) => {
+            use crate::app::git::log::LogTarget;
             let rect = app.hits.log.iter().find(|(_, t)| *t == target)?.0;
-            let label = if app.state.log_details.unwrap_or(true) {
-                t!("git-log-hide-details")
-            } else {
-                t!("git-log-show-details")
+            let label = match target {
+                LogTarget::Refresh => t!("git-log-refresh"),
+                LogTarget::Fetch => t!("menu-git-fetch"),
+                LogTarget::CompareWorktree => t!("menu-log-compare-worktree"),
+                LogTarget::CherryPick => t!("menu-log-cherry-pick"),
+                LogTarget::LocateHead => t!("git-log-locate-head"),
+                LogTarget::BranchesToggle => {
+                    if app.state.log_branches.unwrap_or(true) {
+                        t!("git-log-hide-branches")
+                    } else {
+                        t!("git-log-show-branches")
+                    }
+                }
+                LogTarget::DetailsToggle => {
+                    if app.state.log_details.unwrap_or(true) {
+                        t!("git-log-hide-details")
+                    } else {
+                        t!("git-log-show-details")
+                    }
+                }
+                LogTarget::Columns => t!("git-log-view-options"),
+                LogTarget::BranchesExpandAll => t!("git-log-expand-branches"),
+                LogTarget::BranchesCollapseAll => t!("git-log-collapse-branches"),
+                _ => return None,
             };
             Some((rect, label.to_owned()))
         }
@@ -711,6 +750,11 @@ pub(in crate::view) fn language_anchor(app: &App, at: usize) -> Option<Rect> {
         .filter(|&(right, top)| top == y && right > x)
         .map_or(app.metrics.cell, |(right, _)| right - x);
     Some(Rect::new(x, y, width, app.fonts.line_height))
+}
+
+/// 围栏语言是否为 Typst 代码模式（`typc`），其内容没有前导 `#`，需按代码模式分析。
+fn is_typst_code(lang: &str) -> bool {
+    lang.eq_ignore_ascii_case("typc")
 }
 
 /// 根据代码块围栏语言或当前文档语言解析词法高亮规则。
@@ -1095,9 +1139,9 @@ fn layout_language_tip(
             }
             HoverKind::Text => (Font::ui(size), false),
             HoverKind::Code { lang, first } => {
-                if (*first || index == 0)
-                    && let Some(language) = resolve_code_language(lang.as_deref(), fallback)
-                {
+                let typst_code = lang.as_deref().is_some_and(is_typst_code);
+                let language = resolve_code_language(lang.as_deref(), fallback);
+                if (*first || index == 0) && (typst_code || language.is_some()) {
                     let block = lines[index..]
                         .iter()
                         .take(1)
@@ -1107,10 +1151,14 @@ fn layout_language_tip(
                         .map(|line| line.text.as_str())
                         .collect::<Vec<_>>()
                         .join("\n");
-                    for (row, spans) in tokens[index..]
-                        .iter_mut()
-                        .zip(winc_syntax::highlight_block(language, &block))
-                    {
+                    let rows = if typst_code {
+                        winc_syntax::highlight_typst_code(&block)
+                    } else {
+                        language.map_or_else(Vec::new, |language| {
+                            winc_syntax::highlight_block(language, &block)
+                        })
+                    };
+                    for (row, spans) in tokens[index..].iter_mut().zip(rows) {
                         *row = spans;
                     }
                 }

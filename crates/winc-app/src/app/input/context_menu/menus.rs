@@ -316,6 +316,13 @@ pub fn repository_menu(relative: bool) -> Vec<MenuEntry> {
     use MenuEntry::{Item, Separator};
 
     let mut menu = vec![
+        Item(GitPull, true),
+        Item(GitFetch, true),
+        Item(GitPush, true),
+        Separator,
+        Item(GitAction(Action::GitShowLog), true),
+        Item(CompareWithBranch, true),
+        Separator,
         Item(Reveal, true),
         Item(OpenInTerminal, true),
         Separator,
@@ -476,6 +483,7 @@ pub fn log_commit_menu(
     }
     menu.push(Item(LogCheckout, enabled));
     if actions.in_log {
+        menu.push(Item(LogCompareWorktree, true));
         menu.push(Item(LogCompareRevision, true));
     }
     menu.push(Item(LogCherryPick, enabled && foreign));
@@ -597,14 +605,21 @@ fn ref_submenus(
 /// 在文件树、文件管理器中显示，复制路径、相对路径和文件名。
 ///
 /// `exists` 决定工作区的文件能否打开，`in_workspace` 表示它在打开的目录里；`reveal`
-/// 表示本机文件管理器能否显示它。
-pub fn log_file_menu(exists: bool, in_workspace: bool, reveal: bool) -> Vec<MenuEntry> {
+/// 表示本机文件管理器能否显示它；`compare_local` 为假（已在与工作区比较）时不重复列「与本地版本比较」。
+pub fn log_file_menu(
+    exists: bool,
+    in_workspace: bool,
+    reveal: bool,
+    compare_local: bool,
+) -> Vec<MenuEntry> {
     use MenuCommand::*;
     use MenuEntry::{Item, Separator};
 
-    vec![
-        Item(GitShowDiff, true),
-        Item(LogCompareWithLocal, exists),
+    let mut items = vec![Item(GitShowDiff, true)];
+    if compare_local {
+        items.push(Item(LogCompareWithLocal, exists));
+    }
+    items.extend([
         Item(GitOpenFile, exists),
         Item(FileHistory, true),
         Separator,
@@ -614,7 +629,8 @@ pub fn log_file_menu(exists: bool, in_workspace: bool, reveal: bool) -> Vec<Menu
         Item(CopyPath, true),
         Item(CopyRelativePath, in_workspace),
         Item(CopyFileName, true),
-    ]
+    ]);
+    items
 }
 
 /// 返回「加入 .gitignore」「加入 .git/info/exclude」两个子菜单，各列出范围 `kinds`；`kinds`
@@ -724,6 +740,35 @@ pub fn search_result_menu(row: (bool, bool, bool, bool), replace: bool) -> Vec<M
         menu.push(Item(ReplaceResult(file), true));
     }
     menu.push(Item(DismissResult, true));
+    menu.extend([
+        Separator,
+        Item(CopyAllSearchResults, true),
+        Item(OpenSearchInEditor, true),
+    ]);
+    menu
+}
+
+/// 返回底部面板「搜索」结果行的右键菜单：打开、复制行/全部匹配行、路径操作以及在编辑器中打开。
+pub fn docked_search_menu(named: bool, inside: bool) -> Vec<MenuEntry> {
+    use MenuCommand::*;
+    use MenuEntry::{Item, Separator};
+
+    let mut menu = vec![
+        Item(OpenFiles, true),
+        Separator,
+        Item(Copy, true),
+        Item(CopyAllSearchResults, true),
+    ];
+    if named {
+        menu.extend([
+            Separator,
+            Item(CopyPath, true),
+            Item(CopyRelativePath, inside),
+            Item(CopyFileName, true),
+            Separator,
+            Item(RevealInTree, inside),
+        ]);
+    }
     menu.extend([Separator, Item(OpenSearchInEditor, true)]);
     menu
 }

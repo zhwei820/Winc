@@ -1,6 +1,6 @@
-//! Windows 上交由系统的操作，读取的系统设置，任务栏的跳转列表，在文件管理器中显示文件，
-//! 文件对话框的拥有者，按屏幕刷新绘制动画的显示链接，启动时的窗口遮蔽，拖过缩放比例不同的
-//! 显示器时窗口的位置，读剪贴板中的图片，以及文件拖进拖出时的鼠标位置、鼠标下的窗口和
+//! Windows 上交由系统的操作，读取的系统设置，任务栏的跳转列表，快捷方式的图标，在文件管理器中
+//! 显示文件，文件对话框的拥有者，按屏幕刷新绘制动画的显示链接，启动时的窗口遮蔽，拖过缩放比例
+//! 不同的显示器时窗口的位置，读剪贴板中的图片，以及文件拖进拖出时的鼠标位置、鼠标下的窗口和
 //! 系统拖放。
 
 mod browser;
@@ -18,6 +18,8 @@ mod file_dialog;
 mod jump_list;
 mod pointer;
 mod reveal;
+mod shortcut_icon;
+mod taskbar;
 mod touch;
 
 pub(crate) use browser::open_in_browser;
@@ -34,6 +36,7 @@ pub use file_dialog::{
 pub use jump_list::sync_jump_list;
 pub use pointer::{mouse_location, topmost_at_cursor};
 pub use reveal::reveal_in_file_manager;
+pub use shortcut_icon::sync_shortcut_icon;
 pub use touch::{WindowHitTest, WindowInput};
 
 use std::io;
@@ -279,7 +282,7 @@ pub fn normal_position(window: &winit::window::Window) -> Option<(f64, f64)> {
 
 /// 读取显示器 `monitor` 的范围和可用区域；读取失败时返回 `None`。
 #[allow(unsafe_code)] // GetMonitorInfoW
-fn monitor_info(
+pub(super) fn monitor_info(
     monitor: windows_sys::Win32::Graphics::Gdi::HMONITOR,
 ) -> Option<windows_sys::Win32::Graphics::Gdi::MONITORINFO> {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};

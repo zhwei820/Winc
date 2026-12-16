@@ -19,6 +19,8 @@ pub enum MenuTarget {
     Snippet(std::sync::Arc<crate::app::plugins::SnippetEntry>),
     /// 辅助栏标签栏上的一个辅助标签。
     AuxTab(crate::app::AuxTab),
+    /// 底部面板「搜索」结果列表中的一行。
+    SearchDock(usize),
     /// 文件树下方大纲的标题行。
     OutlineHeader,
     /// 文件树中的一项，`None` 表示空白处，即根目录。
@@ -208,6 +210,8 @@ pub enum MenuTarget {
         Vec<winc_backend::remote::PortForward>,
         Vec<winc_config::ForwardPort>,
     ),
+    /// 日志标题栏的「仓库」下拉（多仓库时显示）。
+    LogRepo,
     /// 日志标题栏的「作者」下拉。
     LogAuthor,
     /// 日志标题栏的「⋯」：显示哪几列。

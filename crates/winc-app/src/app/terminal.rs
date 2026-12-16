@@ -710,6 +710,13 @@ impl App {
     /// 新目录里开一个标签（关了 `terminal.autoNewTab` 时改为收起面板）；面板开着而新目录上次是
     /// 收起的，收起面板。
     pub(super) fn switch_terminal(&mut self, session: Option<&TerminalSession>) {
+        if self.config.terminal_restore_session == Some(false) {
+            if self.terminal.primary.open && self.terminal.tab_count() == 0 {
+                self.terminal.want.push(Vec::new());
+                self.start_terminal();
+            }
+            return;
+        }
         match session {
             Some(session) => {
                 if !session.open && self.terminal.primary.open {

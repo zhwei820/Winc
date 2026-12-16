@@ -4,7 +4,7 @@
 //! 进行，结果按版本号增量更新到列表。替换前先在 [`ReplacePreview`] 中确认，再改写文件或已打开
 //! 的文档。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use cpui_render::Rect;
 use winc_core::text::line_slice;
 use winc_editor::{
-    LineMatch, ProjectSearch, Query, ReplacePreview, replace_in_document, replace_in_file,
-    untitled_id,
+    DocumentId, LineMatch, ProjectSearch, Query, ReplacePreview, replace_in_document,
+    replace_in_file, untitled_id,
 };
 use winc_i18n::t;
 
@@ -161,6 +161,28 @@ pub struct GlobalSearch {
     pub(crate) overflow: Option<ResultOverflow>,
     /// 各文件行名字随鼠标展开、收回的过渡，与文件树相同，按文件路径区分。
     pub(crate) names: crate::app::TreeLabels,
+    /// 「在编辑器中打开结果」生成的标签页对应的跳转表。
+    pub(crate) result_editors: HashMap<DocumentId, SearchEditorLinks>,
+}
+
+/// 结果标签页对应的逐行跳转表。
+///
+/// 绑定创建时的文档版本号：文档被编辑后行号可能偏移，不再继续按旧行号跳转。
+#[derive(Debug, Clone)]
+pub(crate) struct SearchEditorLinks {
+    pub revision: u64,
+    pub lines: Vec<Option<SearchEditorTarget>>,
+}
+
+/// 结果标签页中一行对应的原始位置。
+#[derive(Debug, Clone)]
+pub(crate) struct SearchEditorTarget {
+    /// 原始文件的路径；未命名文档为结果中的键。
+    pub path: PathBuf,
+    /// 原始文件中的行号（从 0 起）；为 `None` 时是文件分组标题行，只打开文件本身。
+    pub line: Option<usize>,
+    /// 结果行中原文起点的字符偏移（含行号前缀）；使用截断预览时为 `None`。
+    pub text_col: Option<usize>,
 }
 
 impl Default for GlobalSearch {
@@ -199,6 +221,7 @@ impl Default for GlobalSearch {
             preview: None,
             overflow: None,
             names: crate::app::TreeLabels::default(),
+            result_editors: HashMap::new(),
         }
     }
 }
@@ -1433,11 +1456,27 @@ impl App {
                 self.reveal_path(&path);
             }
             MenuCommand::Copy => self.copy_result_line(index),
+            MenuCommand::CopyAllSearchResults => self.copy_all_global_search_results(),
             MenuCommand::ReplaceResult(_) => self.replace_row(index),
             MenuCommand::DismissResult => self.dismiss_row(index),
             MenuCommand::OpenSearchInEditor => self.open_search_results_in_editor(),
             _ => {}
         }
+    }
+
+    /// 把当前全局搜索结果的全部匹配行（同一行多处匹配仅输出一次）复制到剪贴板。
+    pub(in crate::app) fn copy_all_global_search_results(&mut self) {
+        let text = self.collect_engine_lines(&self.panels.global.engine);
+        self.copy_search_text(text);
+    }
+
+    /// 把非空的搜索结果文本写入剪贴板并给出轻提示。
+    pub(super) fn copy_search_text(&mut self, text: String) {
+        if text.is_empty() {
+            return;
+        }
+        self.set_clipboard(text, false);
+        self.flash(t!("workspace-search-line-copied"));
     }
 
     /// 把第 `index` 个结果行（匹配行）所在那一行的文字复制到剪贴板，不带行尾。
@@ -1462,28 +1501,102 @@ impl App {
     /// 已打开文档和较小的本地文件会读出完整行文（避免日志长行被侧栏预览截断），远端或超大文件
     /// 回退到预览文本，不阻塞界面线程。
     pub(in crate::app) fn open_search_results_in_editor(&mut self) {
-        let engine = &self.panels.global.engine;
-        if !engine.results.iter().any(|f| !f.matches.is_empty()) {
+        if !self
+            .panels
+            .global
+            .engine
+            .results
+            .iter()
+            .any(|f| !f.matches.is_empty())
+        {
             return;
         }
         let query = self.panels.global.query.text().to_owned();
-        let text = self.format_search_results(&query);
-        let title = search_editor_title(&query);
-        self.editor.open_untitled_with(&title, &text);
+        let (text, targets) = self.format_engine_results(&self.panels.global.engine, &query);
+        self.open_formatted_search_results(&query, &text, targets);
+    }
+
+    /// 将已整理好的搜索结果文本打开到新的可编辑未命名标签页，并记录各行对应的原始位置。
+    pub(super) fn open_formatted_search_results(
+        &mut self,
+        query: &str,
+        text: &str,
+        targets: Vec<Option<SearchEditorTarget>>,
+    ) {
+        let title = search_editor_title(query);
+        let index = self.editor.open_untitled_with(&title, text);
+        let doc = &self.editor.documents[index];
+        let (id, revision) = (doc.id, doc.revision);
+        let open: HashSet<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
+        self.panels
+            .global
+            .result_editors
+            .retain(|doc_id, _| open.contains(doc_id));
+        if !targets.is_empty() {
+            self.panels.global.result_editors.insert(
+                id,
+                SearchEditorLinks {
+                    revision,
+                    lines: targets,
+                },
+            );
+        }
         self.set_focus(Focus::Editor);
         self.relayout();
         self.ensure_caret_visible();
         self.request_redraw();
     }
 
-    /// 将当前全局搜索结果整理为按文件分组、行号右对齐的纯文本（同一行多处匹配仅输出一次）。
-    fn format_search_results(&self, query: &str) -> String {
+    /// 返回当前结果标签页中字符位置 `pos` 所在行对应的原始文件、行号和列号；文档已被编辑、
+    /// 不是结果标签页或该行不可跳转时返回 `None`。
+    pub(in crate::app) fn search_result_target_at(
+        &self,
+        pos: usize,
+    ) -> Option<(PathBuf, Option<usize>, usize)> {
+        let doc = self.editor.active()?;
+        let links = self
+            .panels
+            .global
+            .result_editors
+            .get(&doc.id)
+            .filter(|links| links.revision == doc.revision)?;
+        let (line, col) = doc.text().pos_to_line_col(pos);
+        let target = links.lines.get(line)?.as_ref()?;
+        let col = match (target.line, target.text_col) {
+            (Some(_), Some(start)) => col.saturating_sub(start),
+            _ => 0,
+        };
+        Some((target.path.clone(), target.line, col))
+    }
+
+    /// 打开结果标签页中一行对应的原始文件；有行号时把光标放到第 `line` 行第 `col` 列（从 0 起）。
+    pub(in crate::app) fn open_search_result_target(
+        &mut self,
+        path: &Path,
+        line: Option<usize>,
+        col: usize,
+    ) {
+        let then = move |app: &mut App| {
+            if let Some(line) = line {
+                app.jump_to(line, col, 0);
+            }
+        };
+        if untitled_id(path).is_some() {
+            self.open_untitled_result(path, then);
+        } else {
+            self.open_path_then(path, then);
+        }
+    }
+
+    /// 将搜索结果整理为按文件分组、行号右对齐的纯文本（同一行多处匹配仅输出一次），同时返回
+    /// 每一行对应的原始位置。
+    pub(super) fn format_engine_results(
+        &self,
+        engine: &ProjectSearch,
+        query: &str,
+    ) -> (String, Vec<Option<SearchEditorTarget>>) {
         use std::fmt::Write;
 
-        const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
-        const MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
-
-        let engine = &self.panels.global.engine;
         let files = engine
             .results
             .iter()
@@ -1502,62 +1615,111 @@ impl App {
             more = more
         );
         let mut out = String::new();
+        let mut targets = Vec::new();
         let single = query.replace('\r', "").replace('\n', "↵");
         if single.is_empty() {
             let _ = writeln!(out, "# {summary}");
         } else {
             let _ = writeln!(out, "# {summary} — {single}");
         }
-        let mut budget = MAX_TOTAL_BYTES;
+        targets.push(None);
+        let mut budget = EXPORT_MAX_TOTAL_BYTES;
         for file in &engine.results {
             if file.matches.is_empty() {
                 continue;
             }
             out.push('\n');
+            targets.push(None);
             let _ = writeln!(out, "{}:", file.relative);
+            targets.push(Some(SearchEditorTarget {
+                path: file.path.clone(),
+                line: None,
+                text_col: None,
+            }));
             let max_line = file.matches.last().map_or(1, |m| m.line + 1);
             let width = max_line.to_string().len().max(2);
-            let open_rope = self
-                .result_document(&file.path)
-                .and_then(|doc| doc.text().rope());
-            let disk_text = if open_rope.is_none()
-                && untitled_id(&file.path).is_none()
-                && !winc_backend::is_remote(&file.path)
-            {
-                winc_backend::fs::metadata(&file.path)
-                    .ok()
-                    .filter(|meta| meta.len <= MAX_FILE_BYTES && meta.len <= budget)
-                    .and_then(|meta| {
-                        let bytes = winc_backend::fs::read(&file.path).ok()?;
-                        budget = budget.saturating_sub(meta.len);
-                        Some(winc_editor::encoding::decode_unknown(&bytes).0)
-                    })
-            } else {
-                None
-            };
-            let disk_lines: Option<Vec<&str>> = disk_text.as_deref().map(|t| t.lines().collect());
-            let mut last_line = None;
-            for m in &file.matches {
-                if last_line == Some(m.line) {
-                    continue;
-                }
-                last_line = Some(m.line);
-                let line = if let Some(rope) = open_rope {
-                    (m.line < rope.len_lines()).then(|| line_slice(rope, m.line).to_string())
-                } else if let Some(lines) = &disk_lines {
-                    lines.get(m.line).map(|s| (*s).to_owned())
-                } else {
-                    None
-                };
-                let text = line.as_deref().unwrap_or(&m.preview);
-                let _ = writeln!(out, "  {:>width$}: {text}", m.line + 1);
+            self.visit_file_match_lines(file, &mut budget, |line_idx, text, full| {
+                let prefix = format!("  {:>width$}: ", line_idx + 1);
+                let _ = writeln!(out, "{prefix}{text}");
+                targets.push(Some(SearchEditorTarget {
+                    path: file.path.clone(),
+                    line: Some(line_idx),
+                    text_col: full.then_some(prefix.len()),
+                }));
+            });
+        }
+        (out, targets)
+    }
+
+    /// 收集搜索结果中全部匹配行的原文（同一行多处匹配仅输出一次），按换行拼接。
+    pub(in crate::app) fn collect_engine_lines(&self, engine: &ProjectSearch) -> String {
+        let mut out = String::new();
+        let mut budget = EXPORT_MAX_TOTAL_BYTES;
+        for file in &engine.results {
+            if file.matches.is_empty() {
+                continue;
             }
+            self.visit_file_match_lines(file, &mut budget, |_, text, _| {
+                if !out.is_empty() {
+                    out.push('\n');
+                }
+                out.push_str(text);
+            });
         }
         out
     }
 
+    /// 按行去重遍历 `file` 中的所有匹配行，优先取已打开文档或小文件的完整原文，否则回退到预览；
+    /// 回调第三个参数表示是否为完整行文（未因侧栏预览被截断）。
+    fn visit_file_match_lines(
+        &self,
+        file: &winc_editor::FileResult,
+        budget: &mut u64,
+        mut emit: impl FnMut(usize, &str, bool),
+    ) {
+        let open_doc = self.result_document(&file.path);
+        let disk_text = if open_doc.is_none()
+            && untitled_id(&file.path).is_none()
+            && !winc_backend::is_remote(&file.path)
+        {
+            winc_backend::fs::metadata(&file.path)
+                .ok()
+                .filter(|meta| meta.len <= EXPORT_MAX_FILE_BYTES && meta.len <= *budget)
+                .and_then(|meta| {
+                    let bytes = winc_backend::fs::read(&file.path).ok()?;
+                    *budget = budget.saturating_sub(meta.len);
+                    Some(winc_editor::encoding::decode_unknown(&bytes).0)
+                })
+        } else {
+            None
+        };
+        let disk_lines: Option<Vec<&str>> = disk_text.as_deref().map(|t| t.lines().collect());
+        let mut last_line = None;
+        for m in &file.matches {
+            if last_line == Some(m.line) {
+                continue;
+            }
+            last_line = Some(m.line);
+            let line = if let Some(doc) = open_doc {
+                let text = doc.text();
+                (m.line < text.line_count()).then(|| {
+                    text.line_prefix(m.line, winc_core::text::MAX_LINE_BYTES)
+                        .slice()
+                        .to_string()
+                })
+            } else if let Some(lines) = &disk_lines {
+                lines.get(m.line).map(|s| (*s).to_owned())
+            } else {
+                None
+            };
+            let full = line.is_some();
+            let text = line.as_deref().unwrap_or(&m.preview);
+            emit(m.line, text, full);
+        }
+    }
+
     /// 返回文件 `path` 第 `line` 行（从 0 起）的文字，不带行尾；见 [`Self::copy_result_line`]。
-    fn line_text(&self, path: &Path, line: usize) -> Option<String> {
+    pub(super) fn line_text(&self, path: &Path, line: usize) -> Option<String> {
         if let Some(doc) = self.result_document(path) {
             let rope = doc.text().rope()?;
             return (line < rope.len_lines()).then(|| line_slice(rope, line).to_string());
@@ -1616,6 +1778,10 @@ impl App {
         self.request_redraw();
     }
 }
+
+/// 导出或复制搜索结果时，单个离线文件与一次操作读取原文的字节上限。
+const EXPORT_MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const EXPORT_MAX_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 
 /// 生成搜索结果标签页的标题：把多行查询压为单行，并在过长时截断。
 fn search_editor_title(query: &str) -> String {
