@@ -51,25 +51,44 @@ pub(in crate::app) fn forget_sessions() {
 /// 只答复一次与记下的 `用户@主机` 相同的登录密码请求：再次询问说明密码被拒，丢弃它，此后的
 /// 终端重新询问。其余请求（主机密钥、验证码等）按取消答复。
 pub(in crate::app) fn terminal_listener(target: &str) -> Option<Listener> {
-    let saved = session()
-        .iter()
-        .find(|(known, _)| known == target)
-        .map(|(_, saved)| saved.clone())?;
-    let target = target.to_owned();
-    let filled = AtomicBool::new(false);
-    Listener::bind(false, move |question| {
+    let answer = TerminalAnswer::new(target)?;
+    Listener::bind(false, move |question| answer.reply(question))
+}
+
+/// 一个终端里的 `ssh` 的输入请求的答复，见 [`terminal_listener`]。
+struct TerminalAnswer {
+    target: String,
+    saved: Credential,
+    filled: AtomicBool,
+}
+
+impl TerminalAnswer {
+    fn new(target: &str) -> Option<Self> {
+        let saved = session()
+            .iter()
+            .find(|(known, _)| known == target)
+            .map(|(_, saved)| saved.clone())?;
+        Some(Self {
+            target: target.to_owned(),
+            saved,
+            filled: AtomicBool::new(false),
+        })
+    }
+
+    /// 答复 `question`；不答复时丢弃它，`ssh` 收到取消。
+    fn reply(&self, question: Question) {
         let Prompt::SshPassword { account, host } = &question.prompt else {
             return;
         };
-        if saved.username != format!("{account}@{host}") {
+        if self.saved.username != format!("{account}@{host}") {
             return;
         }
-        if filled.swap(true, Ordering::Relaxed) {
-            forget_session(&target);
+        if self.filled.swap(true, Ordering::Relaxed) {
+            forget_session(&self.target);
             return;
         }
-        let _ = question.reply.send(saved.password.clone());
-    })
+        let _ = question.reply.send(self.saved.password.clone());
+    }
 }
 
 /// 一次连接中 `ssh` 的输入请求的处理：自动填入保存的登录密码，或交给用户并提供「记住密码」。

@@ -86,3 +86,45 @@ fn nothing_is_filled_or_offered_when_not_allowed() {
     let allowed = Passwords::new(target, true);
     assert!(allowed.screen(host_key).unwrap().remember.is_none());
 }
+
+/// 连接用过的密码留在内存中给终端：只答复一次同一 `用户@主机` 的请求，再次询问说明被拒，丢弃它，
+/// 此后的终端不再自动登录；其他请求不答复。断开时丢弃。
+#[test]
+fn a_terminal_logs_in_once_with_the_password_the_connection_used() {
+    let target = "me@terminal.passwords.test";
+    assert!(TerminalAnswer::new(target).is_none());
+    remember_session(target, "me@terminal.passwords.test".into(), "s3cret".into());
+
+    let answer = TerminalAnswer::new(target).unwrap();
+    let (question, answers) = asked("other", "terminal.passwords.test");
+    answer.reply(question);
+    assert!(answers.try_recv().is_err());
+    let (question, answers) = asked("me", "terminal.passwords.test");
+    answer.reply(question);
+    assert_eq!(answers.try_recv().unwrap(), "s3cret");
+    assert!(TerminalAnswer::new(target).is_some());
+
+    let (question, answers) = asked("me", "terminal.passwords.test");
+    answer.reply(question);
+    assert!(answers.try_recv().is_err());
+    assert!(TerminalAnswer::new(target).is_none());
+
+    remember_session(target, "me@terminal.passwords.test".into(), "s3cret".into());
+    forget_session(target);
+    assert!(TerminalAnswer::new(target).is_none());
+}
+
+/// 自动填入保存的密码时同样留在内存中，被拒后一并丢弃。
+#[test]
+fn a_filled_saved_password_is_kept_for_terminals_until_rejected() {
+    let target = "me@kept.passwords.test";
+    assert!(credentials::save_ssh(target, "me@kept.passwords.test", "s3cret"));
+    let passwords = Passwords::new(target, true);
+    let (question, _answers) = asked("me", "kept.passwords.test");
+    assert!(passwords.screen(question).is_none());
+    assert!(TerminalAnswer::new(target).is_some());
+
+    let (question, _answers) = asked("me", "kept.passwords.test");
+    assert!(passwords.screen(question).is_some());
+    assert!(TerminalAnswer::new(target).is_none());
+}
