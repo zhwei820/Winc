@@ -1354,7 +1354,11 @@ pub(super) fn ssh_askpass(
     }
     let listener = crate::app::remote::passwords::terminal_listener(target.as_str())?;
     let askpass = listener.askpass()?;
-    let names = ["SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", winc_editor::git::ASKPASS_ENDPOINT];
+    let names = [
+        "SSH_ASKPASS",
+        "SSH_ASKPASS_REQUIRE",
+        winc_editor::git::ASKPASS_ENDPOINT,
+    ];
     env.retain(|(name, _)| !names.iter().any(|known| name == known.as_bytes()));
     env.extend([
         (names[0].into(), os_bytes(askpass.program.as_os_str())),

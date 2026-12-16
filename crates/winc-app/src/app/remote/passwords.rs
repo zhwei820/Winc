@@ -182,7 +182,10 @@ impl App {
 
     /// 本次连接中是否已勾选「记住密码」：再次询问登录密码时保持勾选。
     pub(in crate::app) fn remote_password_kept(&self) -> bool {
-        self.remote.password.as_ref().is_some_and(|(_, _, chosen)| *chosen)
+        self.remote
+            .password
+            .as_ref()
+            .is_some_and(|(_, _, chosen)| *chosen)
     }
 
     /// 连接结束时调用：成功（`connected`）时把用户答复的登录密码留在内存中，选择记住的再保存，

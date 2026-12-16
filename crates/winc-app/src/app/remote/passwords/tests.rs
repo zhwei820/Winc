@@ -118,7 +118,11 @@ fn a_terminal_logs_in_once_with_the_password_the_connection_used() {
 #[test]
 fn a_filled_saved_password_is_kept_for_terminals_until_rejected() {
     let target = "me@kept.passwords.test";
-    assert!(credentials::save_ssh(target, "me@kept.passwords.test", "s3cret"));
+    assert!(credentials::save_ssh(
+        target,
+        "me@kept.passwords.test",
+        "s3cret"
+    ));
     let passwords = Passwords::new(target, true);
     let (question, _answers) = asked("me", "kept.passwords.test");
     assert!(passwords.screen(question).is_none());
