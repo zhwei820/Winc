@@ -812,9 +812,17 @@ impl Git {
         ]);
         let stdout = self.run(&mut command, STATUS_TIMEOUT, cancel)?;
         let mut branches = parse_branches(&String::from_utf8_lossy(&stdout));
-        if branches.iter().any(|b| !b.remote && b.upstream.is_none() && !b.gone) {
+        if branches
+            .iter()
+            .any(|b| !b.remote && b.upstream.is_none() && !b.gone)
+        {
             let mut command = self.command(root);
-            command.args(["config", "-z", "--get-regexp", r"^branch\..*\.(remote|merge)$"]);
+            command.args([
+                "config",
+                "-z",
+                "--get-regexp",
+                r"^branch\..*\.(remote|merge)$",
+            ]);
             // 一项都没有配置时 `git` 以 1 退出。
             if let Ok(stdout) = self.run(&mut command, STATUS_TIMEOUT, cancel) {
                 mark_unmapped(&mut branches, &String::from_utf8_lossy(&stdout));

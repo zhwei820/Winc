@@ -1874,6 +1874,7 @@ mod tests {
             root: PathBuf::from(root),
             old: None,
             new: "abc".to_owned(),
+            worktree: false,
             merge: false,
             version: "abc".to_owned(),
             subject: String::new(),

@@ -357,6 +357,7 @@ fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -> Vec<Branc
         .map(|(i, b)| (i, b.name.as_str()))
         .collect();
     let remote_favs: Vec<(usize, &str)> = strip_single_remote(all_remotes)
+        .0
         .into_iter()
         .filter(|&(i, _)| {
             let b = &branches[i];

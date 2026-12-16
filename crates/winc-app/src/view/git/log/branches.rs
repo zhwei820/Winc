@@ -257,7 +257,14 @@ fn draw_branch_row(
     let indent = |depth: usize| x + 14.0 + depth as f32 * 14.0;
     let chevron = |frame: &mut Frame<'_>, at: f32, open: bool| {
         let turned = line.turned.unwrap_or(f32::from(u8::from(open)));
-        icons::chevron_turned(frame, (at, cy), 6.0, turned * FRAC_PI_2, p.text_dim, line.clip);
+        icons::chevron_turned(
+            frame,
+            (at, cy),
+            6.0,
+            turned * FRAC_PI_2,
+            p.text_dim,
+            line.clip,
+        );
     };
     let group = |frame: &mut Frame<'_>, title: &str, count: usize, open: bool| {
         row_base(

@@ -173,6 +173,7 @@ fn the_tag_group_lists_only_the_latest_tags() {
             text,
             toggled: &toggled,
             tags: &tags,
+            favorites: &[],
         })
     };
     let listed = |rows: &[BranchRow]| {

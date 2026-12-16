@@ -228,4 +228,3 @@ fn commits_from_a_tip_stop_at_the_limit() {
     assert_eq!(git.commits_from(&root, &tip, 10, &cancel).unwrap().len(), 3);
     let _ = remove_repo(&dir);
 }
-

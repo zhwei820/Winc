@@ -306,6 +306,7 @@ impl App {
             root,
             old: commit.parents.first().cloned(),
             new: commit.oid.clone(),
+            worktree: false,
             merge: commit.parents.len() == 2,
             version: short(&commit.oid).to_owned(),
             subject: commit.subject.clone(),
