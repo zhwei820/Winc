@@ -49,6 +49,11 @@ impl App {
         }
 
         match menu.target {
+            MenuTarget::AppMenu => {
+                if let MenuCommand::AppAction(action) = command {
+                    self.run_menu_action(action);
+                }
+            }
             MenuTarget::Tree(path) => self.run_tree_command(command, path),
             MenuTarget::Tab(id) => self.run_tab_command(command, id),
             MenuTarget::CommitFile(path) => self.run_commit_file_command(command, path),

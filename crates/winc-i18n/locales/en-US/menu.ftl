@@ -12,6 +12,7 @@ menu-quit = Quit { $name }
 menu-file = File
 menu-find = Find
 menu-view = View
+menu-app-menu = Menu
 menu-help = Help
 menu-install-command = Install winc Command…
 menu-release-notes = Release Notes

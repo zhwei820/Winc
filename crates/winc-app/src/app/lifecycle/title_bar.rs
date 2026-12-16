@@ -168,8 +168,25 @@ impl App {
 
     /// 顶栏左端的窗口按钮（红绿灯或应用绘制的窗口按钮）的右端距窗口左边缘的距离（逻辑像素），
     /// 没有时为 0。只取决于本窗口的状态，`Layout::compute` 据此让出侧栏开关和标签的位置。
+    ///
+    /// 有菜单按钮（[`App::app_menu_button`]）时算到菜单图标可见的右边缘，侧栏开关排在它后面。
     pub(in crate::app) fn left_end(&self) -> f32 {
+        let menu = self.app_menu_button();
+        if menu.w > 0.0 {
+            return menu.x + (BUTTON + crate::icons::APP_MENU_WIDTH) / 2.0;
+        }
         self.traffic_lights_end().max(self.left_controls_end())
+    }
+
+    /// 顶栏左端的菜单按钮：没有系统菜单栏的平台上才有，排在左端的窗口按钮之后、侧栏开关之前；
+    /// 没有时为空矩形。
+    pub(in crate::app) fn app_menu_button(&self) -> Rect {
+        if !super::app_menu::IN_WINDOW {
+            return Rect::default();
+        }
+        let end = self.traffic_lights_end().max(self.left_controls_end());
+        let x = crate::layout::first_button_x(crate::icons::APP_MENU_WIDTH, end);
+        Rect::new(x, ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0, BUTTON, BUTTON)
     }
 
     /// 本窗口侧栏的最小宽度：左端有窗口按钮时比 [`MIN_PANEL_WIDTH`] 宽，见

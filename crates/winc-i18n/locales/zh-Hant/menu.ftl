@@ -12,6 +12,7 @@ menu-quit = 結束 { $name }
 menu-file = 檔案
 menu-find = 尋找
 menu-view = 檢視
+menu-app-menu = 選單
 menu-help = 說明
 menu-install-command = 安裝 winc 命令…
 menu-release-notes = 更新日誌

@@ -88,6 +88,8 @@ const MENU_ICON: (f32, f32) = (15.0, 12.0);
 pub enum MenuButton {
     /// 侧栏顶部的项目名。
     Project,
+    /// 顶栏左端的菜单按钮（没有系统菜单栏的平台）。
+    AppMenu,
     /// 提交视图标题行的「⋯」。
     CommitMore,
     /// 提交视图「提交 ⌄」拆分按钮的箭头。
@@ -715,6 +717,8 @@ pub enum MenuCommand {
     GitDropAllStashes,
     /// 提交视图的「⋯」里的一条 Git 命令：与命令面板中的同名命令相同，标题去掉前面的「Git：」。
     GitAction(Action),
+    /// 顶栏菜单按钮的命令菜单中的一条命令：与按下它的快捷键一样执行。
+    AppAction(Action),
     /// 提交视图的「⋯」：提交，与提交按钮相同。
     CommitRun,
     /// 提交视图的「⋯」：放弃全部已跟踪文件的更改（先确认）。
@@ -884,7 +888,7 @@ impl MenuCommand {
     /// 返回键位表中对应的命令，菜单右侧据此显示该命令的快捷键；没有对应命令时返回 `None`。
     pub fn action(self) -> Option<Action> {
         Some(match self {
-            MenuCommand::GitAction(action) => action,
+            MenuCommand::GitAction(action) | MenuCommand::AppAction(action) => action,
             // 日志中 ⌘C 复制选中提交的提交号；右键时选中的就是这个提交。
             MenuCommand::LogCopyOid => Action::Copy,
             MenuCommand::LogGoTo => Action::GitGoToRevision,

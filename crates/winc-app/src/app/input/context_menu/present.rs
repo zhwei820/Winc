@@ -225,6 +225,7 @@ impl App {
                 };
                 language_menu(self.editor.languages(), task, listed)
             }
+            MenuTarget::AppMenu => self.app_menu_entries(),
             MenuTarget::InstallPlugin => install_plugin_menu_entries(),
             MenuTarget::Plugin(path) => self.plugin_menu_entries(path),
             MenuTarget::CommunityPlugin(index) => self.community_plugin_menu_entries(*index),
@@ -1347,6 +1348,12 @@ impl App {
                 MenuEntry::Item(command, true)
             })
             .collect()
+    }
+
+    /// 在顶栏左端的菜单按钮下方弹出命令菜单。
+    pub(in crate::app) fn open_app_menu(&mut self) {
+        let below = menu_below(self.layout.app_menu);
+        self.open_button_menu(MenuButton::AppMenu, MenuTarget::AppMenu, below);
     }
 
     /// 处理对项目名的点击：在项目名下方弹出最近项目菜单。

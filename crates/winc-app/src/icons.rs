@@ -57,6 +57,8 @@ pub const FOLDER_WIDTH: f32 = 15.0;
 /// 侧栏开关图标（`sidebar`）的宽度（逻辑像素）。取值为调参结果：宽度为偶数，取整后左右两侧
 /// 的留白对称。
 pub const SIDEBAR_WIDTH: f32 = 16.0;
+/// 菜单按钮图标（`app_menu`）的宽度（逻辑像素）。
+pub const APP_MENU_WIDTH: f32 = 14.0;
 
 /// 箭头 `V` 形折线的开口朝向。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -547,6 +549,19 @@ pub fn list_view(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: 
 pub fn tree_view(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     let (icon, extent) = (Icon::ListTree, fit(12.0, 16.0));
     draw(frame, icon, center, extent, RING_STROKE, color, clip);
+}
+
+/// 绘制菜单按钮图标，宽 [`APP_MENU_WIDTH`]：三道等长的横线。
+pub fn app_menu(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
+    draw(
+        frame,
+        Icon::Menu,
+        center,
+        fit(APP_MENU_WIDTH, 16.0),
+        STROKE,
+        color,
+        clip,
+    );
 }
 
 /// 绘制「更多操作」图标，12×2：横排三个圆点，相邻圆心间距 4.5 逻辑像素，点径约 2 逻辑像素。

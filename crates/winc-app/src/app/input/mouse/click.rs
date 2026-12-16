@@ -40,6 +40,7 @@ impl App {
                 | Target::NoticeClose(_)
                 | Target::TreeTool(_)
                 | Target::SidebarButton
+                | Target::AppMenu
                 | Target::NewTab
                 | Target::Preview(_)
                 | Target::Browser
@@ -563,6 +564,7 @@ impl App {
             Target::TreeMore => self.open_tree_tools_menu(),
             Target::ProjectName => self.open_project_menu(),
             Target::SidebarButton => self.toggle_sidebar(),
+            Target::AppMenu => self.open_app_menu(),
             Target::NewTab => self.press_new_tab(),
             Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),

@@ -10,6 +10,7 @@ pub(in crate::app) use super::snapshot::OffscreenRenderer as FrameRenderer;
 pub(in crate::app) type FrameRenderer = Renderer;
 
 pub(super) mod alert;
+pub(super) mod app_menu;
 pub(super) mod appearance;
 pub(super) mod backup;
 pub(super) mod closing;

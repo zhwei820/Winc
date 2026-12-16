@@ -164,7 +164,7 @@ pub const BASE_VIEWS: [SidebarView; 2] = [SidebarView::Files, SidebarView::Searc
 ///
 /// `left_end` 是本窗口顶栏左端的窗口按钮的右端（红绿灯，或由应用绘制的窗口按钮），没有时
 /// 为 0。
-pub(in crate::layout) fn first_button_x(icon_width: f32, left_end: f32) -> f32 {
+pub fn first_button_x(icon_width: f32, left_end: f32) -> f32 {
     if left_end > 0.0 {
         left_end + LEFT_BUTTONS_GAP - (BUTTON - icon_width) / 2.0
     } else {

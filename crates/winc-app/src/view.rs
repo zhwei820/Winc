@@ -54,8 +54,8 @@ use find_bar::draw_search;
 use overlays::{draw_conflict, draw_goto, draw_notice_stack, draw_picker};
 use status::draw_status;
 use workspace::sidebar::{
-    draw_sidebar, draw_sidebar_button, draw_tree_overflow, draw_tree_overflow_closing,
-    tree_overflow,
+    draw_app_menu_button, draw_sidebar, draw_sidebar_button, draw_tree_overflow,
+    draw_tree_overflow_closing, tree_overflow,
 };
 use workspace::top_bar::{draw_top_bar, draw_window_controls};
 
@@ -231,6 +231,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     git::panel::draw_git_panel(app, frame);
     // 侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
     draw_sidebar_button(app, frame);
+    draw_app_menu_button(app, frame);
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame, !covered && !git_full, !git_full);

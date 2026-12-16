@@ -99,6 +99,7 @@ impl App {
         let l = &self.layout;
         let mut client = vec![
             l.sidebar_button,
+            l.app_menu,
             l.terminal_divider,
             l.other_terminal_divider,
             l.split_divider,
@@ -311,6 +312,7 @@ impl App {
             Target::TreeTool(tool) => Hover::TreeTool(tool),
             Target::ProjectName => Hover::ProjectName,
             Target::SidebarButton => Hover::SidebarButton,
+            Target::AppMenu => Hover::AppMenu,
             Target::NewTab => Hover::NewTab,
             Target::TabList => Hover::TabList,
             Target::Preview(mode) => Hover::Preview(mode),
@@ -616,6 +618,9 @@ impl App {
         }
         if l.sidebar_button.contains(x, y) {
             return Target::SidebarButton;
+        }
+        if l.app_menu.contains(x, y) {
+            return Target::AppMenu;
         }
         if let Some((bar, index)) = self.plugin_button_at(x, y) {
             return Target::PluginButton(bar, index);
@@ -1213,6 +1218,8 @@ pub(super) enum Target {
     TreeTool(crate::layout::TreeTool),
     ProjectName,
     SidebarButton,
+    /// 顶栏左端的菜单按钮。
+    AppMenu,
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,

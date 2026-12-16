@@ -15,6 +15,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
             let rest = title.split_once(['：', ':']).map(|(_, rest)| rest);
             rest.map_or(title, str::trim_start)
         }
+        MenuCommand::AppAction(action) => action.title(),
         MenuCommand::NewFile => t!("menu-new-file"),
         MenuCommand::NewFolder => t!("menu-new-folder"),
         MenuCommand::AddFolder => t!("cmd-add-folder"),

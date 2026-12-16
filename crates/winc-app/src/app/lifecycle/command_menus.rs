@@ -1,100 +1,24 @@
-//! macOS 菜单栏中的命令菜单的内容：常用命令按「文件」「编辑」「查找」「视图」「帮助」排列，
-//! 快捷键取当前键位表中的键；键位、界面语言或模块的开关变化时重建（菜单见
-//! `crate::macos::set_command_menus`）。完整的命令列表仍在命令面板中。
+//! macOS 菜单栏中的命令菜单：内容见 [`app_menu`](super::app_menu)，快捷键取当前键位表中的键；
+//! 键位、界面语言或模块的开关变化时重建（菜单见 `crate::macos::set_command_menus`）。
 
 use std::cell::Cell;
 
-use winc_i18n::{Locale, t};
+use winc_i18n::Locale;
 
+use super::app_menu::{MENUS, titles};
 use super::*;
 use crate::keymap::{self, Action, Context, Lookup, Module, Stroke};
 use crate::macos::{CommandItem, CommandMenu, CommandMenuKind};
 
-/// 各命令菜单和其中的命令，`None` 是分隔线；关掉的模块的命令不列出。
-const MENUS: [(CommandMenuKind, &[Option<Action>]); 5] = {
-    use Action::*;
-    [
-        (
-            CommandMenuKind::Plain,
-            &[
-                Some(NewFile),
-                Some(NewWindow),
-                None,
-                Some(OpenFile),
-                Some(OpenFolder),
-                Some(OpenRecent),
-                None,
-                Some(Save),
-                Some(SaveAs),
-                Some(SaveAll),
-                None,
-                Some(CloseTab),
-                Some(CloseFolder),
-                Some(CloseWindow),
-            ],
-        ),
-        (
-            CommandMenuKind::Edit,
-            &[
-                Some(Undo),
-                Some(Redo),
-                None,
-                Some(Cut),
-                Some(Copy),
-                Some(Paste),
-                Some(SelectAll),
-                None,
-                Some(ToggleComment),
-                Some(ToggleBlockComment),
-                Some(Format),
-            ],
-        ),
-        (
-            CommandMenuKind::Plain,
-            &[
-                Some(Find),
-                Some(Replace),
-                Some(FindNext),
-                Some(FindPrevious),
-                None,
-                Some(FindInFiles),
-                Some(ReplaceInFiles),
-                None,
-                Some(QuickOpen),
-                Some(GoToLine),
-                Some(GoToSymbol),
-                Some(GoToDefinition),
-            ],
-        ),
-        // 全屏在「窗口」菜单中（系统的标准项）。
-        (
-            CommandMenuKind::Plain,
-            &[
-                Some(ShowCommands),
-                None,
-                Some(ToggleSidebar),
-                Some(ShowFiles),
-                Some(ShowOutline),
-                Some(ToggleTerminal),
-                Some(GitShowLog),
-                None,
-                Some(SplitRight),
-                Some(SplitDown),
-                None,
-                Some(ToggleWordWrap),
-                Some(ToggleMinimap),
-                None,
-                Some(ZoomIn),
-                Some(ZoomOut),
-                Some(ResetZoom),
-            ],
-        ),
-        (
-            CommandMenuKind::Help,
-            &[Some(KeyboardShortcuts), Some(ReleaseNotes)],
-        ),
-    ]
-};
+/// 各命令菜单的种类，顺序同 [`MENUS`]。
+const KINDS: [CommandMenuKind; 5] = [
+    CommandMenuKind::Plain,
+    CommandMenuKind::Edit,
+    CommandMenuKind::Plain,
+    // 全屏在「窗口」菜单中（系统的标准项）。
+    CommandMenuKind::Plain,
+    CommandMenuKind::Help,
+];
 
 /// 菜单项编号中菜单的序号所占的倍数：编号为菜单的序号乘以它，加上项的序号。
 const TAG_STRIDE: isize = 100;
@@ -181,29 +105,23 @@ impl App {
 
     /// 返回各命令菜单的内容；关掉的模块的命令和它们留下的多余分隔线不列出。
     pub(in crate::app) fn command_menus(&self) -> Vec<CommandMenu> {
-        let titles = [
-            t!("menu-file"),
-            t!("menu-edit"),
-            t!("menu-find"),
-            t!("menu-view"),
-            t!("menu-help"),
-        ];
-        (MENUS.iter().zip(titles).enumerate())
-            .map(|(m, (&(kind, actions), title))| {
+        (KINDS.into_iter().zip(MENUS).zip(titles()).enumerate())
+            .map(|(m, ((kind, actions), title))| {
+                let tagged = (actions.iter().enumerate())
+                    .map(|(i, action)| action.map(|action| (action, i)));
                 let mut items: Vec<Option<CommandItem>> = Vec::new();
-                for (i, action) in actions.iter().enumerate() {
-                    let Some(action) = action else {
-                        if items.last().is_some_and(Option::is_some) {
-                            items.push(None);
+                for item in tagged {
+                    match item {
+                        None if items.last().is_some_and(Option::is_some) => items.push(None),
+                        None => {}
+                        Some((action, i)) if self.module_enabled(action.module()) => {
+                            items.push(Some(CommandItem {
+                                title: action.title().to_owned(),
+                                tag: m as isize * TAG_STRIDE + i as isize,
+                                key: menu_key(action),
+                            }))
                         }
-                        continue;
-                    };
-                    if self.module_enabled(action.module()) {
-                        items.push(Some(CommandItem {
-                            title: action.title().to_owned(),
-                            tag: m as isize * TAG_STRIDE + i as isize,
-                            key: menu_key(*action),
-                        }));
+                        Some(_) => {}
                     }
                 }
                 if items.last().is_some_and(Option::is_none) {
@@ -224,17 +142,9 @@ impl App {
         let action = usize::try_from(menu)
             .ok()
             .and_then(|m| MENUS.get(m))
-            .and_then(|(_, actions)| actions.get(usize::try_from(item).ok()?).copied()?);
+            .and_then(|actions| actions.get(usize::try_from(item).ok()?).copied()?);
         if let Some(action) = action {
-            // 设置、对话框、提示框是模态的：菜单栏的命令不作用于它们下方的内容。
-            let modal = self.settings.open
-                || self.overlays.form_dialog.is_some()
-                || self.overlays.alert.is_some();
-            if modal && !matches!(action, Action::KeyboardShortcuts | Action::ReleaseNotes) {
-                return;
-            }
-            self.run_action(self.keyboard_action(action));
-            self.request_redraw();
+            self.run_menu_action(action);
         }
     }
 }

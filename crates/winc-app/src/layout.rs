@@ -49,6 +49,9 @@ pub struct Layout {
     pub splitter: Rect,
     /// 侧栏开关按钮：固定在红绿灯右侧，侧栏展开、收起时都不动。
     pub sidebar_button: Rect,
+    /// 顶栏左端的菜单按钮（☰），在侧栏开关左边；只在没有系统菜单栏的平台上有，否则为空矩形。
+    /// 由 `App::relayout` 放置。
+    pub app_menu: Rect,
     /// 编辑区卡片顶部的顶栏。
     pub top_bar: Rect,
     /// 顶栏左端的窗口按钮：跟随桌面设置放在左边时才有（见 `crate::gnome`），否则为空矩形；由
@@ -224,6 +227,7 @@ impl Layout {
             tree_filter: Rect::default(),
             splitter,
             sidebar_button,
+            app_menu: Rect::default(),
             top_bar,
             controls: Rect::default(),
             controls_left: Rect::default(),

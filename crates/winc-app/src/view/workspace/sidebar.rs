@@ -1475,6 +1475,24 @@ pub(in crate::view) fn fold_chain(
     lay_out(&keep)
 }
 
+/// 绘制顶栏左端的菜单按钮（没有时不画）；菜单开着时画成按下的样子。
+pub(in crate::view) fn draw_app_menu_button(app: &App, frame: &mut Frame<'_>) {
+    let button = app.layout.app_menu;
+    if button.w <= 0.0 {
+        return;
+    }
+    let p = &*app.palette;
+    let open = app.overlays.menu_button == Some(MenuButton::AppMenu);
+    let hovered = app.pointer.hover == Hover::AppMenu;
+    draw_button(frame, p, button, app.layout.window, hovered, open);
+    let color = if open || hovered {
+        p.text
+    } else {
+        p.text_muted
+    };
+    icons::app_menu(frame, center(button), color, button);
+}
+
 /// 绘制侧栏开关按钮；侧栏展开时图标显示为展开状态。
 pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     let p = &*app.palette;
