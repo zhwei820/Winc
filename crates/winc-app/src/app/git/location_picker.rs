@@ -307,6 +307,7 @@ impl App {
                 .collect();
             groups.push((label, main.path.clone(), places));
         }
+        groups.sort_by_cached_key(|(label, path, _)| (label.to_lowercase(), path.clone()));
         groups
     }
 
