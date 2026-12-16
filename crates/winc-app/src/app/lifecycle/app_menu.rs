@@ -156,3 +156,17 @@ impl App {
         self.request_redraw();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 关掉的命令不列出，留下的分隔线不在开头、末尾，也不连在一起。
+    #[test]
+    fn hidden_commands_leave_no_stray_separators() {
+        use Action::*;
+        let actions = [None, Some(Save), None, Some(GitShowLog), None, Some(Quit), None];
+        let items = visible(actions, |action| action != GitShowLog);
+        assert_eq!(items, [Some(Save), None, Some(Quit)]);
+    }
+}
