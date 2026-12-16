@@ -119,9 +119,9 @@ pub(crate) struct RemoteState {
     questions: (Sender<Question>, Receiver<Question>),
     /// 用户是否关闭了本次连接的询问对话框：随后的失败按取消提示。
     pub(in crate::app) declined: bool,
-    /// 本次连接中用户勾选「记住密码」后答复的登录密码：（`用户@主机`，密码）。只在连接期间
-    /// 留在内存中，连接成功后保存到系统的凭据存储（见 [`passwords`]）。
-    password: Option<(String, String)>,
+    /// 本次连接中用户答复的登录密码：（`用户@主机`，密码，是否勾选「记住密码」）。连接成功后
+    /// 留给终端使用，勾选时还保存到系统的凭据存储（见 [`passwords`]）。
+    password: Option<(String, String, bool)>,
     /// 是否已提示过当前目录所在主机的连接中断：重新连接之前不重复提示。
     lost: bool,
     /// 中止正在进行的连接；没有连接在进行时为 `None`。
@@ -1224,11 +1224,13 @@ impl App {
         self.remote.lost = true;
         self.close_folder();
         remote::disconnect(&target);
+        passwords::forget_session(target.as_str());
     }
 
     /// 关闭远程模块时调用：断开全部连接。
     pub(in crate::app) fn stop_remote(&mut self) {
         remote::disconnect_all();
+        passwords::forget_sessions();
     }
 }
 

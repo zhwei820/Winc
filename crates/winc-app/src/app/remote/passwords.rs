@@ -3,13 +3,74 @@
 //! 密码保存在系统的凭据存储中（[`crate::credentials`]），条目按连接目标区分，并记下保存时 `ssh`
 //! 提示中的 `用户@主机`：目标改为指向其他主机或用户时不填入。主机密钥仍由 `ssh` 按 `known_hosts`
 //! 核对，主机被冒充时 `ssh` 在发送密码之前中止连接。只在连接成功之后保存。
+//!
+//! 连接用过的登录密码另在内存中留一份（[`SESSION`]），不论是否选择记住：不能复用连接时
+//! （Windows 的 `ssh` 不支持 `ControlMaster`），终端里的 `ssh` 经 askpass 用它登录，不再询问。
+//! 断开连接或退出时丢弃。
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::app::App;
-use crate::askpass::{Prompt, Question};
-use crate::credentials;
+use crate::askpass::{Listener, Prompt, Question};
+use crate::credentials::{self, Credential};
+
+/// 各连接目标（`Target::as_str`）当前连接用过的登录密码，`username` 是 `用户@主机`。
+static SESSION: Mutex<Vec<(String, Credential)>> = Mutex::new(Vec::new());
+
+fn session() -> std::sync::MutexGuard<'static, Vec<(String, Credential)>> {
+    SESSION.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 记下连接目标 `target` 用过的登录密码。
+fn remember_session(target: &str, login: String, password: String) {
+    let mut known = session();
+    known.retain(|(known, _)| known != target);
+    known.push((
+        target.to_owned(),
+        Credential {
+            username: login,
+            password,
+        },
+    ));
+}
+
+/// 丢弃连接目标 `target` 在内存中的登录密码。
+pub(in crate::app) fn forget_session(target: &str) {
+    session().retain(|(known, _)| known != target);
+}
+
+/// 丢弃内存中全部的登录密码。
+pub(in crate::app) fn forget_sessions() {
+    session().clear();
+}
+
+/// 为登录 `target` 的终端建立 askpass 端点：用当前连接用过的登录密码答复 `ssh`；内存中没有
+/// 这个目标的密码或无法建立端点时返回 `None`，这时终端照旧由 `ssh` 自己询问。
+///
+/// 只答复一次与记下的 `用户@主机` 相同的登录密码请求：再次询问说明密码被拒，丢弃它，此后的
+/// 终端重新询问。其余请求（主机密钥、验证码等）按取消答复。
+pub(in crate::app) fn terminal_listener(target: &str) -> Option<Listener> {
+    let saved = session()
+        .iter()
+        .find(|(known, _)| known == target)
+        .map(|(_, saved)| saved.clone())?;
+    let target = target.to_owned();
+    let filled = AtomicBool::new(false);
+    Listener::bind(false, move |question| {
+        let Prompt::SshPassword { account, host } = &question.prompt else {
+            return;
+        };
+        if saved.username != format!("{account}@{host}") {
+            return;
+        }
+        if filled.swap(true, Ordering::Relaxed) {
+            forget_session(&target);
+            return;
+        }
+        let _ = question.reply.send(saved.password.clone());
+    })
+}
 
 /// 一次连接中 `ssh` 的输入请求的处理：自动填入保存的登录密码，或交给用户并提供「记住密码」。
 pub(super) struct Passwords {
@@ -53,10 +114,12 @@ impl Passwords {
         let login = format!("{account}@{host}");
         if self.filled.load(Ordering::Relaxed) {
             credentials::forget_ssh(&self.target);
+            forget_session(&self.target);
         } else if let Some(saved) =
             credentials::find_ssh(&self.target).filter(|saved| saved.username == login)
         {
             self.filled.store(true, Ordering::Relaxed);
+            remember_session(&self.target, login, saved.password.clone());
             let _ = question.reply.send(saved.password);
             return None;
         }
@@ -88,27 +151,31 @@ fn spawn(task: impl FnOnce() + Send + 'static) {
 
 impl App {
     /// 用户在远程连接的询问中答复了登录密码：`login` 是提示中的 `用户@主机`，`chosen` 表示勾选
-    /// 了「记住密码」。勾选时记下密码，连接成功后保存；否则不保存。
+    /// 了「记住密码」。连接成功后留在内存中，勾选时还保存到系统的凭据存储。
     pub(in crate::app) fn keep_remote_password(
         &mut self,
         login: String,
         password: &str,
         chosen: bool,
     ) {
-        self.remote.password = chosen.then(|| (login, password.to_owned()));
+        self.remote.password = Some((login, password.to_owned(), chosen));
     }
 
     /// 本次连接中是否已勾选「记住密码」：再次询问登录密码时保持勾选。
     pub(in crate::app) fn remote_password_kept(&self) -> bool {
-        self.remote.password.is_some()
+        self.remote.password.as_ref().is_some_and(|(_, _, chosen)| *chosen)
     }
 
-    /// 连接结束时调用：成功（`connected`）时保存用户选择记住的登录密码，否则丢弃。
+    /// 连接结束时调用：成功（`connected`）时把用户答复的登录密码留在内存中，选择记住的再保存，
+    /// 否则丢弃。
     pub(in crate::app) fn settle_remote_password(&mut self, target: &str, connected: bool) {
-        if let Some((login, password)) = self.remote.password.take()
+        if let Some((login, password, chosen)) = self.remote.password.take()
             && connected
         {
-            save(target.to_owned(), login, password);
+            remember_session(target, login.clone(), password.clone());
+            if chosen {
+                save(target.to_owned(), login, password);
+            }
         }
     }
 }

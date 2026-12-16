@@ -614,6 +614,8 @@ impl App {
                     .flatten()
                     .map_or(size, |(_, size)| size);
                 let launch = launch(shell, dir.clone(), cfg!(windows), integrated);
+                let mut env = environment(prompt, &python, git_editor);
+                let askpass = host.as_ref().and_then(|host| ssh_askpass(host, &mut env));
                 let output = outputs_dir.as_deref().map(|outputs_dir| {
                     let saved = outputs.get(i).filter(|name| !name.is_empty());
                     output::start_output(outputs_dir, saved.map(String::as_str))
@@ -627,7 +629,7 @@ impl App {
                     args: launch.args,
                     login: launch.login,
                     cwd: launch.cwd,
-                    env: environment(prompt, &python, git_editor),
+                    env,
                     scrollback,
                     size,
                     integration: integration.clone(),
@@ -653,6 +655,7 @@ impl App {
                 tab.typed = typed;
                 tab.output = output;
                 tab.remote_target = host;
+                tab.askpass = askpass;
                 // shell 报告当前目录之前先记下启动目录：此时重启标签或保存现场仍回到这里，
                 // 远端的终端不会因目录为空而换成本机的 shell。
                 tab.cwd = dir;
@@ -705,9 +708,11 @@ impl App {
                 .copied()
                 .flatten()
                 .unwrap_or((size, slack));
-            for start in std::mem::take(&mut t.run_queue) {
+            for mut start in std::mem::take(&mut t.run_queue) {
                 t.next_id = t.next_id.wrapping_add(1);
                 let id = t.next_id;
+                let askpass = winc_backend::locate(&start.entry.folder)
+                    .and_then(|at| ssh_askpass(&at.target, &mut start.env));
                 client.send(&ToHelper::Spawn {
                     tab: id,
                     program: start.launch.program,
@@ -726,6 +731,7 @@ impl App {
                 tab.slack = slack;
                 tab.name = start.label;
                 tab.run = Some(start.entry);
+                tab.askpass = askpass;
                 t.place_tab(group, tab, None);
                 t.focus_sent = false;
                 replaced.extend(start.replaces.map(|old| (id, old)));
@@ -1331,6 +1337,31 @@ fn windows_launch(
         login: false,
         cwd: Vec::new(),
     }
+}
+
+/// 终端里登录 `target` 的 `ssh` 不能复用编辑器的连接时（Windows 的 `ssh` 不支持
+/// `ControlMaster`），让它经 askpass 用这次连接用过的登录密码登录：在 `env` 中加上 askpass 的
+/// 变量，返回答复它的端点，端点须在 `ssh` 运行期间保留。内存中没有密码时返回 `None`，`ssh`
+/// 照旧在终端里询问（见 [`crate::app::remote::passwords::terminal_listener`]）。
+///
+/// `SSH_ASKPASS_REQUIRE` 需要 OpenSSH 8.4 起的版本；更早的版本忽略它，仍在终端里询问。
+pub(super) fn ssh_askpass(
+    target: &winc_backend::Target,
+    env: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) -> Option<crate::askpass::Listener> {
+    if winc_backend::remote::shared(target).is_some() {
+        return None;
+    }
+    let listener = crate::app::remote::passwords::terminal_listener(target.as_str())?;
+    let askpass = listener.askpass()?;
+    let names = ["SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", winc_editor::git::ASKPASS_ENDPOINT];
+    env.retain(|(name, _)| !names.iter().any(|known| name == known.as_bytes()));
+    env.extend([
+        (names[0].into(), os_bytes(askpass.program.as_os_str())),
+        (names[1].into(), b"force".to_vec()),
+        (names[2].into(), os_bytes(&askpass.endpoint)),
+    ]);
+    Some(listener)
 }
 
 /// 返回为远端主机上的终端运行 `ssh` 的参数，最后是主机名和 `--`，其后接远端的命令。

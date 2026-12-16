@@ -179,6 +179,9 @@ pub(crate) struct TermTab {
     pub output: Option<String>,
     /// 启动此终端时连接的 SSH 主机；本机、WSL 和任务终端为 `None`。
     pub(crate) remote_target: Option<winc_backend::Target>,
+    /// 为终端里的 `ssh` 答复登录密码的 askpass 端点（见 [`super::helper::ssh_askpass`]），随标签
+    /// 关闭；不需要时为 `None`。
+    pub(crate) askpass: Option<crate::askpass::Listener>,
     /// 标签运行的配置；普通的 shell 标签为 `None`。
     pub run: Option<crate::app::terminal::run::RunEntry>,
     /// 程序退出后重新运行配置。
@@ -341,6 +344,7 @@ impl TermTab {
             typed: false,
             output: None,
             remote_target: None,
+            askpass: None,
             run: None,
             rerun: false,
             stopped: false,
