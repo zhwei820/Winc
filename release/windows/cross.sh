@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds an unsigned NSIS installer for Windows from macOS or Linux, staged the same way as
 # package.ps1. The MSI needs WiX 3, which runs only on Windows, so it is not built here.
-# Needs cargo-xwin (`cargo install --locked cargo-xwin`), makensis (`brew install makensis`) and node.
+# Needs cargo-xwin (`cargo install --locked cargo-xwin`), lld and llvm (`brew install lld llvm`),
+# makensis (`brew install makensis`) and node.
 set -euo pipefail
 
 target=${1:-x86_64-pc-windows-msvc}
@@ -10,7 +11,13 @@ case "$target" in
   aarch64-pc-windows-msvc) platform=windows-arm64 watch=aarch64-unknown-linux-musl nuget=arm64 ;;
   *) echo "unsupported Windows target: $target" >&2; exit 1 ;;
 esac
-for tool in cargo-xwin makensis node; do
+# Homebrew's lld and llvm are keg-only, so lld-link and clang-cl are not on PATH by default.
+if command -v brew >/dev/null; then
+  for dir in "$(brew --prefix)"/opt/{llvm,lld}{,@*}/bin; do
+    [[ -d "$dir" ]] && PATH="$dir:$PATH"
+  done
+fi
+for tool in cargo-xwin makensis node lld-link clang-cl; do
   command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
 done
 
