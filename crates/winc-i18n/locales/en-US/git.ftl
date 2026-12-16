@@ -617,6 +617,7 @@ git-commit-filter-none = No changed files match
 git-commit-repository-current = Current
 git-commit-group-quiet = Repositories Without Changes
 git-commit-empty-in-sync = Up to date with the upstream branch
+git-commit-empty-unmapped = The upstream branch isn't covered by the remote's fetch refspec, so sync status is unknown
 git-commit-empty-ahead = { $count ->
     [one] 1 commit ahead of the upstream branch
    *[other] { $count } commits ahead of the upstream branch
@@ -662,6 +663,7 @@ git-tip-other-worktrees = { $count ->
 }
 git-tip-fetch = Fetch from remotes
 git-tip-in-sync = Fetch from remotes (in sync with { $upstream })
+git-tip-unmapped = Fetch from remotes (the upstream branch isn't covered by the remote's fetch refspec, so sync status is unknown; add it with git remote set-branches --add)
 git-tip-push = { $count ->
     [one] Push 1 commit
    *[other] Push { $count } commits

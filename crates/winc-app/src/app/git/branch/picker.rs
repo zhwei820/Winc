@@ -1464,6 +1464,7 @@ mod tests {
             ahead: 0,
             behind: 0,
             gone: false,
+            unmapped: false,
             time,
         }
     }

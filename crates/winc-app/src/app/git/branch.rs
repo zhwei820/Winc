@@ -583,7 +583,7 @@ impl App {
         self.git
             .branches
             .iter()
-            .any(|b| b.current && b.upstream.is_some())
+            .any(|b| b.current && (b.upstream.is_some() || b.unmapped))
     }
 
     /// 执行提交视图「⋯」里的 Git 操作 `command`。

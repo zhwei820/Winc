@@ -33,6 +33,8 @@ pub(crate) enum SyncState {
     InSync,
     /// 分支还没有上游：发布到远程。
     Publish,
+    /// 配了上游，但远程的获取规则不包含它（见 `Branch::unmapped`）：不知道和上游差多少。
+    Unmapped,
     /// 领先上游 `n` 个提交：推送。
     Push(u32),
     /// 落后上游 `n` 个提交：拉取。
@@ -105,6 +107,9 @@ impl App {
         if self.git.branches.is_empty() {
             return SyncState::Hidden;
         }
+        if (self.git.branches.iter()).any(|b| b.current && !b.remote && b.unmapped) {
+            return SyncState::Unmapped;
+        }
         if !self.has_upstream() {
             return SyncState::Publish;
         }
@@ -124,7 +129,7 @@ impl App {
             SyncState::Publish => self.run_branch_command(MenuCommand::GitPush),
             SyncState::Push(_) | SyncState::Both { .. } => self.ask_push(PushIntent::Sync),
             SyncState::Pull(_) => self.run_git_sync(false),
-            SyncState::NoRemote | SyncState::Hidden | SyncState::InSync => {
+            SyncState::NoRemote | SyncState::Hidden | SyncState::InSync | SyncState::Unmapped => {
                 self.run_branch_command(MenuCommand::GitFetch);
             }
         }

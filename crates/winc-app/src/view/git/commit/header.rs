@@ -250,7 +250,9 @@ fn sync_caption(app: &App) -> (Vec<Count>, Option<&'static str>) {
             (track::counts(ahead, behind), t!("git-commit-next-both"))
         }
         SyncState::Publish => (Vec::new(), t!("git-commit-next-publish")),
-        SyncState::InSync | SyncState::NoRemote | SyncState::Hidden => return (Vec::new(), None),
+        SyncState::InSync | SyncState::Unmapped | SyncState::NoRemote | SyncState::Hidden => {
+            return (Vec::new(), None);
+        }
     };
     (counts, (!clean).then_some(next))
 }

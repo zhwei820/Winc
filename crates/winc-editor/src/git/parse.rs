@@ -175,6 +175,7 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
                 current: head == "*",
                 upstream,
                 gone: false,
+                unmapped: false,
                 oid,
                 time,
                 local: date,
@@ -191,6 +192,7 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
                 current: false,
                 upstream: None,
                 gone: false,
+                unmapped: false,
                 oid,
                 time,
                 local: date,
@@ -218,6 +220,30 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
         }
     }
     local
+}
+
+/// 按 `git config -z --get-regexp '^branch\..*\.(remote|merge)$'` 的输出 `config` 标出
+/// [`Branch::unmapped`]：`for-each-ref` 没给出上游、也不是上游已不存在，但配置了上游的远程分支
+/// 的本地分支。上游在本仓库（远程为 `.`）的不算。
+pub(super) fn mark_unmapped(branches: &mut [Branch], config: &str) {
+    let mut remotes: HashMap<&str, &str> = HashMap::new();
+    let mut merges: HashSet<&str> = HashSet::new();
+    for (key, value) in config.split('\0').filter_map(|e| e.split_once('\n')) {
+        let Some(rest) = key.strip_prefix("branch.") else {
+            continue;
+        };
+        if let Some(name) = rest.strip_suffix(".remote") {
+            remotes.insert(name, value);
+        } else if let Some(name) = rest.strip_suffix(".merge") {
+            merges.insert(name);
+        }
+    }
+    for branch in branches.iter_mut().filter(|b| !b.remote) {
+        let name = branch.name.as_str();
+        let remote = remotes.get(name).is_some_and(|r| *r != ".");
+        branch.unmapped =
+            branch.upstream.is_none() && !branch.gone && remote && merges.contains(name);
+    }
 }
 
 /// 返回运行 `git` 失败的原因说明，用于展示给用户。

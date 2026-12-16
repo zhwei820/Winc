@@ -154,6 +154,9 @@ pub struct Branch {
     ///
     /// 这样的分支推送过，不能和从未推送过的分支一样看待。
     pub gone: bool,
+    /// 配了上游（`branch.<名字>.merge`），但远程的获取规则不包含它（单分支克隆等），本地没有对应
+    /// 的远程跟踪分支：`upstream` 为 `None`，和上游差多少不知道，但不是没发布过。
+    pub unmapped: bool,
     /// 该分支指向的完整提交号。
     ///
     /// 提交、推送、获取使分支移动时随之变化，据此判断开着的日志是否需要重新读取。
@@ -805,7 +808,16 @@ impl Git {
             "refs/remotes",
         ]);
         let stdout = self.run(&mut command, STATUS_TIMEOUT, cancel)?;
-        Ok(parse_branches(&String::from_utf8_lossy(&stdout)))
+        let mut branches = parse_branches(&String::from_utf8_lossy(&stdout));
+        if branches.iter().any(|b| !b.remote && b.upstream.is_none() && !b.gone) {
+            let mut command = self.command(root);
+            command.args(["config", "-z", "--get-regexp", r"^branch\..*\.(remote|merge)$"]);
+            // 一项都没有配置时 `git` 以 1 退出。
+            if let Ok(stdout) = self.run(&mut command, STATUS_TIMEOUT, cancel) {
+                mark_unmapped(&mut branches, &String::from_utf8_lossy(&stdout));
+            }
+        }
+        Ok(branches)
     }
 
     /// 返回仓库中各个标签的名字，最近创建的在前。

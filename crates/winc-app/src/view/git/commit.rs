@@ -332,6 +332,7 @@ fn next_step(app: &App) -> (Option<String>, Option<String>, Option<&str>) {
             t!("git-commit-empty-unpublished").to_owned(),
         ),
         SyncState::InSync => (None, t!("git-commit-empty-in-sync").to_owned()),
+        SyncState::Unmapped => (None, t!("git-commit-empty-unmapped").to_owned()),
         SyncState::NoRemote | SyncState::Hidden => return (None, None, None),
     };
     (action.map(str::to_owned), Some(relation), upstream)

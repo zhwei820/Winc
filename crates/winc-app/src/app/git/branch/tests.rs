@@ -26,6 +26,7 @@ fn branch(name: &str, remote: bool, current: bool, upstream: Option<&str>) -> Br
         current,
         upstream: upstream.map(str::to_owned),
         gone: false,
+        unmapped: false,
         oid: String::new(),
         time: 0,
         local: String::new(),

@@ -1126,6 +1126,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     }
                 }
                 (None, SyncState::InSync) => t!("git-tip-in-sync", upstream = upstream),
+                (None, SyncState::Unmapped) => t!("git-tip-unmapped").to_owned(),
                 (None, SyncState::Push(count)) => {
                     t!("git-tip-push", count = count, target = target)
                 }

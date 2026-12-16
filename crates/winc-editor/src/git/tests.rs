@@ -87,6 +87,24 @@ fn an_upstream_that_no_longer_exists_counts_as_none() {
     assert_eq!(upstream("origin/kept"), Some("remotes/origin/kept"));
 }
 
+/// 获取规则不包含的上游（单分支克隆）：`for-each-ref` 不给出上游，按配置标成 `unmapped`；
+/// 没配上游的、上游在本仓库的、上游已不存在的都不算。
+#[test]
+fn an_upstream_outside_the_fetch_refspec_is_unmapped() {
+    let output = "refs/heads/task/a.b\0*\0\0a\nrefs/heads/fresh\0 \0\0b\n\
+                  refs/heads/here\0 \0\0c\nrefs/heads/gone\0 \0origin/gone\0d\n";
+    let mut branches = parse_branches(output);
+    let config = "branch.task/a.b.remote\norigin\0branch.task/a.b.merge\nrefs/heads/task/a.b\0\
+                  branch.here.remote\n.\0branch.here.merge\nrefs/heads/main\0\
+                  branch.gone.remote\norigin\0branch.gone.merge\nrefs/heads/gone\0";
+    mark_unmapped(&mut branches, config);
+    let unmapped: Vec<&str> = (branches.iter())
+        .filter(|b| b.unmapped)
+        .map(|b| b.name.as_str())
+        .collect();
+    assert_eq!(unmapped, ["task/a.b"]);
+}
+
 /// 返回不依赖本机全局配置的 `git`：给定提交身份，关掉提交签名。
 ///
 /// 找不到 `git` 时返回 `None`。
