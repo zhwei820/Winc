@@ -1722,7 +1722,7 @@ mod tests {
                 },
                 BranchRow::Folder {
                     remote: true,
-                    path: "feat".to_owned(),
+                    path: "origin/feat".to_owned(),
                     label: "feat".to_owned(),
                     depth: 0,
                     count: 1,
