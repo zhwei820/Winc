@@ -329,7 +329,10 @@ impl App {
                     ..place
                 })
             });
-            return rows.collect();
+            // 带圆点（要提交或推送）的仓库排在前面，其余按名字的顺序不变。
+            let mut rows: Vec<Place> = rows.collect();
+            rows.sort_by_key(|place| !self.place_pending(place));
+            return rows;
         }
         // 列出工作树时只列当前仓库的，每个工作树一行。
         let own = groups
