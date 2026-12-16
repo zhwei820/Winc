@@ -39,6 +39,9 @@ cargo xtask icons "$bundle/icons"
 CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
   cargo build --release --locked --target "$watch" -p winc-watch
+# This build records no server manifest (WINC_REMOTE_SERVERS), so winc only finds the remote servers
+# beside winc.exe; the Windows ones need MSVC and are skipped here.
+cargo xtask server
 
 # conpty.dll and OpenConsole.exe: the same pinned NuGet package as conpty.ps1.
 conpty_version=$(sed -n "s/^\$version = '\(.*\)'$/\1/p" "$here/conpty.ps1")
@@ -64,6 +67,7 @@ cp LICENSE NOTICE "$bundle/icons/winc.ico" "$here/path.ps1" "$stage/"
 cp "$here/winc" "$here/winc.cmd" "$stage/bin/"
 cp "$here"/icons/*.ico "$stage/icons/"
 cp "$root/target/$watch/release/winc-watch" "$stage/"
+cp "$root"/target/remote-server/winc-server-* "$stage/"
 printf 'nsis\n' > "$stage/nsis/winc-installation"
 
 out="$bundle/nsis/Winc-$version-$platform-setup.exe"
