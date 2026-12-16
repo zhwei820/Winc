@@ -762,6 +762,8 @@ impl App {
             UserEvent::PythonEnvironment(venv, load) => {
                 self.answered_python_environment(venv, load)
             }
+            UserEvent::PythonCreateVenv(dir, create) => self.answered_create_venv(dir, create),
+            UserEvent::PythonVenvCreated(dir, result) => self.created_venv(dir, result),
             UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
             UserEvent::TerminalShells(shells) => {
                 self.terminal.shells = shells;

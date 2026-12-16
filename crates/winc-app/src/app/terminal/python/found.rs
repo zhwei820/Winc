@@ -157,6 +157,18 @@ fn env_python(root: &Path, windows: bool) -> Option<Interpreter> {
     (interpreter.env != Env::System).then_some(interpreter)
 }
 
+/// 虚拟环境 `root` 的解释器能否运行：终端的集成脚本只加载能运行的环境。
+///
+/// 跟随符号链接：建环境用的 Python 卸载后，`bin/python` 还在，指向的文件已经没了。
+pub(crate) fn venv_runnable(root: &Path, windows: bool) -> bool {
+    let python = if windows {
+        root.join("Scripts").join("python.exe")
+    } else {
+        root.join("bin").join("python")
+    };
+    fs::metadata(python).is_ok_and(|meta| meta.is_executable())
+}
+
 /// 目录 `dir` 中的虚拟环境：下一层带 `pyvenv.cfg` 的子目录，名字不限；[`VENV_NAMES`] 在前，
 /// 其余按名字排列。
 pub(crate) fn venvs(dir: &Path) -> Vec<PathBuf> {
@@ -362,5 +374,23 @@ mod tests {
         assert_eq!(names, [".venv", "venv", ".env", "env", "zeta"]);
         assert_eq!(auto_venv(&dir), Some(dir.join(".venv")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 解释器指向的文件不在了（建环境用的 Python 已卸载）时环境不能运行。
+    #[cfg(unix)]
+    #[test]
+    fn venv_with_dangling_python_is_not_runnable() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("winc-found-runnable-{}", std::process::id()));
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(root.join("missing"), bin.join("python")).unwrap();
+        assert!(!venv_runnable(&root, false));
+        std::fs::remove_file(bin.join("python")).unwrap();
+        std::fs::write(bin.join("python"), "").unwrap();
+        std::fs::set_permissions(bin.join("python"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+        assert!(venv_runnable(&root, false));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

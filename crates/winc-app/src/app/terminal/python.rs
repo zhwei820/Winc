@@ -5,12 +5,14 @@
 //! 运行脚本；新建的终端加载解释器所在的环境，选择的是不在环境中的解释器时不加载环境。用户亲自
 //! 选择的环境不再询问；自动找到的启动目录中的环境要先同意（见 [`App::python_choices`]）。
 
+mod create;
 pub(crate) mod found;
 pub(crate) mod picker;
 
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::app::NoticeKind;
 use crate::app::terminal::helper::{bytes_path, default_shell_applies};
 
 /// 新建的终端怎样加载 Python 环境。
@@ -77,11 +79,12 @@ impl App {
         if self.config.terminal_shell_integration == Some(false) {
             return Some(vec![TermPython::Off; count]);
         }
-        if self.terminal.python_asking.is_some() {
+        if self.terminal.python_asking.is_some() || self.terminal.python_creating.is_some() {
             return None;
         }
         let root = self.terminal_cwd();
         let mut choices = Vec::with_capacity(count);
+        let mut broken = Vec::new();
         for want in &self.terminal.want {
             let dir = bytes_path(if want.is_empty() { &root } else { want });
             // 没有打开目录时终端从用户的家目录启动，那里的环境是用户自己的，不询问。
@@ -109,9 +112,25 @@ impl App {
                 found::auto_venv(&dir)
             };
             let Some(venv) = venv else {
+                // 项目里有 Python 文件却没有环境时问一次要不要建；建好后加载新建的环境。
+                let offer = self.window.handle.is_some()
+                    && !self.terminal.python_no_venv.contains(&dir)
+                    && create::wants_venv(&dir);
+                if offer {
+                    self.ask_create_venv(dir);
+                    return None;
+                }
                 choices.push(TermPython::Found);
                 continue;
             };
+            // 解释器不能运行时集成脚本不会加载，问了同意也没用；只提示一次，免得每个新终端都弹。
+            if !winc_backend::is_remote(&venv) && !found::venv_runnable(&venv, cfg!(windows)) {
+                if !self.terminal.python_broken.contains(&venv) && !broken.contains(&venv) {
+                    broken.push(venv);
+                }
+                choices.push(TermPython::Off);
+                continue;
+            }
             // 只有同意被长期记录（记为 1）；拒绝只在本次运行中有效，不会永久关闭这个环境的加载。
             if self.terminal.python_declined.contains(&venv) {
                 choices.push(TermPython::Off);
@@ -121,6 +140,14 @@ impl App {
                 self.ask_python_environment(venv);
                 return None;
             }
+        }
+        for venv in broken {
+            let path = venv.display().to_string();
+            self.notify(
+                NoticeKind::Warning,
+                winc_i18n::t!("terminal-python-broken", path = path),
+            );
+            self.terminal.python_broken.push(venv);
         }
         Some(choices)
     }

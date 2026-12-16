@@ -121,6 +121,15 @@ terminal-python-confirm = Load this project’s Python environment in terminals?
 terminal-python-confirm-detail = The environment is at { $path }. Once loaded, its programs run ahead of system commands with the same name. Load it only if you trust this project.
 terminal-python-confirm-action = Load
 terminal-python-confirm-decline = Don’t Load
+terminal-python-broken = The Python environment at { $path } wasn’t loaded: its interpreter is missing or can’t run. Recreate the environment to use it.
+terminal-python-create-confirm = Create a Python virtual environment for this project?
+terminal-python-create-confirm-detail = This folder has Python files but no virtual environment. Winc will create one at { $path } (with uv if it’s installed, otherwise python -m venv) and load it in terminals.
+terminal-python-create-action = Create
+terminal-python-create-decline = Don’t Create
+terminal-python-creating = Creating virtual environment { $path }…
+terminal-python-created = Created virtual environment { $path }
+terminal-python-create-failed = Couldn’t create the virtual environment: { $error }
+terminal-python-create-no-python = No Python interpreter or uv found
 terminal-python-placeholder = Select a Python interpreter or enter its path…
 terminal-python-count = { $count ->
     [one] 1 interpreter

@@ -459,6 +459,10 @@ pub enum UserEvent {
     TerminalRestart(u16),
     /// 提示框中回答了是否为终端加载第一个参数所指的 Python 环境。
     PythonEnvironment(PathBuf, bool),
+    /// 提示框中回答了是否在第一个参数所指的目录中创建虚拟环境。
+    PythonCreateVenv(PathBuf, bool),
+    /// 后台在第一个参数所指的目录中创建虚拟环境结束：环境的目录，或失败的原因。
+    PythonVenvCreated(PathBuf, Result<PathBuf, String>),
     /// 需要授权的 `winc` 命令安装或卸载已结束。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     ShellCommandDone(crate::shell_command::Done),
