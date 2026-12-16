@@ -103,3 +103,25 @@ fn an_environment_the_user_did_not_allow_is_not_loaded() {
         assert_eq!(sh.output(&block), "unset", "{shell}");
     }
 }
+
+/// 没有 `.venv`、`venv` 时加载唯一一个其他名字的虚拟环境（含隐藏目录）；有几个时不猜。
+#[test]
+fn a_single_environment_with_another_name_is_loaded() {
+    for shell in ["bash", "zsh", "fish"] {
+        let t = Temp::new(&format!("python-other-{shell}"));
+        let root = project(&t, ".env");
+        let Some(mut sh) = start(shell, &t, &root, &[]) else {
+            continue;
+        };
+        let block = sh.run("printenv VIRTUAL_ENV || echo no-environment");
+        let expected = root.join(".env").display().to_string();
+        assert_eq!(sh.output(&block), expected, "{shell}");
+
+        project(&t, "py312");
+        let Some(mut sh) = start(shell, &t, &root, &[]) else {
+            continue;
+        };
+        let block = sh.run("printenv VIRTUAL_ENV || echo no-environment");
+        assert_eq!(sh.output(&block), "no-environment", "{shell}");
+    }
+}

@@ -9,6 +9,7 @@ use winc_config::RunConfig;
 use super::{RunEntry, ShellKind, launch_kind, quote};
 use crate::app::App;
 use crate::app::terminal::helper::{Integration, default_shell_applies, launch, os_bytes};
+use crate::app::terminal::python::found::auto_venv;
 
 /// 脚本的种类，决定交给哪个程序运行（见 [`script_kind`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,28 +33,21 @@ pub(super) enum Python {
     Chosen(PathBuf),
     /// 交给 shell 执行的命令：`uv run python`、`poetry run python` 或系统的解释器。
     Command(&'static str),
-    /// 项目目录中的虚拟环境：目录名（`.venv` 或 `venv`），以及脚本所在的目录在项目目录之下的
-    /// 层数（脚本就在项目目录中时为 0）。
-    Venv(&'static str, usize),
+    /// 项目目录中的虚拟环境：目录名（例如 `.venv`），以及脚本所在的目录在项目目录之下的层数
+    /// （脚本就在项目目录中时为 0）。
+    Venv(String, usize),
 }
 
 impl Python {
     /// 返回执行解释器的命令；`kind` 是执行这一行的 shell，`windows` 表示 Windows 上的环境布局。
     ///
-    /// 虚拟环境的解释器写成相对于脚本所在目录（运行的工作目录）的路径，只由 `.`、`..` 和固定的
-    /// 目录名组成，不需要按 shell 加引号。选择的解释器写成加了引号的绝对路径；PowerShell 中带
-    /// 引号的路径是字符串，前面要加调用运算符 `&`。
+    /// 虚拟环境的解释器写成相对于脚本所在目录（运行的工作目录）的路径，环境的目录名只含字母、
+    /// 数字和 `._-` 时不加引号。选择的解释器写成加了引号的绝对路径。
     fn command(self, kind: ShellKind, windows: bool) -> Cow<'static, str> {
         let (name, depth) = match self {
             Python::Command(command) => return command.into(),
             Python::Chosen(python) => {
-                let quoted = quote(&python.to_string_lossy(), kind);
-                return match kind {
-                    ShellKind::PowerShell if quoted.starts_with('\'') => format!("& {quoted}"),
-                    ShellKind::Nu if quoted.starts_with('"') => format!("^{quoted}"),
-                    _ => quoted,
-                }
-                .into();
+                return program_command(&python.to_string_lossy(), kind).into();
             }
             Python::Venv(name, depth) => (name, depth),
         };
@@ -70,7 +64,24 @@ impl Python {
         } else {
             ("bin", "python")
         };
-        [up.as_str(), name, dir, program].join(separator).into()
+        let path = [up.as_str(), &name, dir, program].join(separator);
+        let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+        if name.chars().all(plain) {
+            path.into()
+        } else {
+            program_command(&path, kind).into()
+        }
+    }
+}
+
+/// 把程序的路径 `path` 写成 `kind` 对应的 shell 中执行它的命令：按需加引号；PowerShell 中带引号
+/// 的路径是字符串，前面要加调用运算符 `&`，Nushell 中则加 `^`。
+fn program_command(path: &str, kind: ShellKind) -> String {
+    let quoted = quote(path, kind);
+    match kind {
+        ShellKind::PowerShell if quoted.starts_with('\'') => format!("& {quoted}"),
+        ShellKind::Nu if quoted.starts_with('"') => format!("^{quoted}"),
+        _ => quoted,
     }
 }
 
@@ -164,7 +175,7 @@ pub(super) fn script_config(
 
 /// 返回在项目目录 `folder` 中运行 Python 脚本 `path` 的解释器：用户为项目选择过解释器
 /// （`chosen`）时用它；否则项目由 uv 或 Poetry 管理时交给它们（[`winc_config::python_tool`]），
-/// `folder` 中有虚拟环境（`.venv`、`venv`）时使用其中的解释器，再否则使用系统的解释器
+/// `folder` 中有虚拟环境（见 [`auto_venv`]）时使用其中的解释器，再否则使用系统的解释器
 /// （Windows（`windows`）上为 `python`，其他系统上为 `python3`）。
 ///
 /// 检查 `folder` 中几个文件是否存在，耗时与项目规模无关。
@@ -184,10 +195,7 @@ pub(super) fn python_for(
     let depth = dir.map(|rest| rest.components().count());
     // 环境的解释器来自项目目录。运行脚本本身就是执行项目中的代码，不另外询问；终端加载环境要先
     // 同意，是因为环境会影响之后输入的每一条命令。
-    let venv = [".venv", "venv"].into_iter().find(|name| {
-        let config = folder.join(name).join("pyvenv.cfg");
-        winc_backend::fs::is_file(&config)
-    });
+    let venv = auto_venv(folder).and_then(|root| Some(root.file_name()?.to_str()?.to_owned()));
     match (venv, depth) {
         (Some(name), Some(depth)) => Python::Venv(name, depth),
         _ => Python::Command(if windows { "python" } else { "python3" }),

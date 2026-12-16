@@ -1,6 +1,7 @@
 # 在首次提示符前加载 Python 环境：用户为项目选择的环境（`__winc_python_env`），没有选择时为启动
-# 目录中的 `.venv`、`venv`。只读取文件属性，不执行项目中的激活脚本；conda 环境在用户配置了
-# `conda` 命令时交给 `conda activate`。由 fish 的集成脚本读取；本文件由 winc 生成。
+# 目录中的 `.venv`、`venv`，都没有时为其中唯一一个其他名字的虚拟环境（有 `pyvenv.cfg` 的子目录；
+# 有几个时不猜，免得与 winc 询问的不是同一个）。只读取文件属性，不执行项目中的激活脚本；conda
+# 环境在用户配置了 `conda` 命令时交给 `conda activate`。由 fish 的集成脚本读取；本文件由 winc 生成。
 
 function __winc_activate_python
     # 已有活动的环境时只换上用户选择的环境，不加载自动找到的。
@@ -8,7 +9,12 @@ function __winc_activate_python
         test -z "$VIRTUAL_ENV"; and test -z "$CONDA_PREFIX"; or return
     end
     set -l roots "$__winc_python_root/.venv" "$__winc_python_root/venv"
-    test -n "$__winc_python_env"; and set roots "$__winc_python_env"
+    if test -n "$__winc_python_env"
+        set roots "$__winc_python_env"
+    else if not test -f "$roots[1]/pyvenv.cfg"; and not test -f "$roots[2]/pyvenv.cfg"
+        set -l others $__winc_python_root/*/pyvenv.cfg $__winc_python_root/.*/pyvenv.cfg
+        test (count $others) -eq 1; and set roots (string replace -r '/pyvenv\.cfg$' '' -- $others)
+    end
     for root in $roots
         test -f "$root/bin/python"; and test -x "$root/bin/python"; or continue
         set -l name (string replace -r '.*/' '' -- "$root")

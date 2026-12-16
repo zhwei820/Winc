@@ -42,7 +42,7 @@ pub(crate) struct Interpreter {
 
 /// 查找解释器的位置。
 pub(crate) struct Places<'a> {
-    /// 打开的各个目录：查找其中和各个直接子目录中的 `.venv`、`venv`。
+    /// 打开的各个目录：查找其中和各个直接子目录中的虚拟环境（见 [`venvs`]）。
     pub(crate) folders: &'a [PathBuf],
     /// 用户的主目录：查找 conda 登记的环境和 pyenv 安装的版本。
     pub(crate) home: Option<&'a Path>,
@@ -52,8 +52,8 @@ pub(crate) struct Places<'a> {
     pub(crate) windows: bool,
 }
 
-/// 项目中虚拟环境的目录名。
-const VENV_NAMES: [&str; 2] = [".venv", "venv"];
+/// 虚拟环境的惯用目录名，排在其他名字的环境之前。
+pub(crate) const VENV_NAMES: [&str; 2] = [".venv", "venv"];
 
 /// 未登记在 `~/.conda/environments.txt` 中时也查找的 conda 安装目录（相对于主目录）：各个发行版
 /// 的安装程序默认装到这里。
@@ -82,8 +82,8 @@ pub(crate) fn interpreters(places: &Places<'_>) -> Vec<Interpreter> {
             continue;
         }
         for dir in std::iter::once(folder.clone()).chain(subfolders(folder)) {
-            for name in VENV_NAMES {
-                push(env_python(&dir.join(name), windows), &mut found);
+            for root in venvs(&dir) {
+                push(env_python(&root, windows), &mut found);
             }
         }
     }
@@ -155,6 +155,37 @@ fn env_python(root: &Path, windows: bool) -> Option<Interpreter> {
     let python = candidates.into_iter().find(|p| fs::is_file(p))?;
     let interpreter = describe(&python, windows);
     (interpreter.env != Env::System).then_some(interpreter)
+}
+
+/// 目录 `dir` 中的虚拟环境：下一层带 `pyvenv.cfg` 的子目录，名字不限；[`VENV_NAMES`] 在前，
+/// 其余按名字排列。
+pub(crate) fn venvs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<_> = (entries.flatten())
+        .filter(|entry| entry.kind.is_dir() || entry.kind.is_symlink())
+        .map(|entry| entry.name)
+        .collect();
+    let rank = |name: &OsStr| VENV_NAMES.iter().position(|n| name == *n);
+    names.sort_by_key(|name| (rank(name).unwrap_or(VENV_NAMES.len()), name.clone()));
+    (names.into_iter())
+        .map(|name| dir.join(name))
+        .filter(|root| fs::is_file(root.join("pyvenv.cfg")))
+        .collect()
+}
+
+/// 自动使用的虚拟环境：`dir` 中有 [`VENV_NAMES`] 时取第一个，否则只有一个其他名字的环境时取它。
+///
+/// 有几个其他名字的环境时不猜：终端的集成脚本按 shell 自己的通配符顺序列目录，与这里的顺序
+/// 未必一致，猜了可能询问的是一个、加载的是另一个。
+pub(crate) fn auto_venv(dir: &Path) -> Option<PathBuf> {
+    let mut found = venvs(dir);
+    let named = found.first().is_some_and(|root| {
+        let name = root.file_name().unwrap_or_default();
+        VENV_NAMES.iter().any(|n| name == *n)
+    });
+    (named || found.len() == 1).then(|| found.swap_remove(0))
 }
 
 /// 目录 `folder` 的直接子目录，按名字排列；跳过隐藏的目录和 `node_modules`。
@@ -309,4 +340,27 @@ fn numeric(text: &str) -> Option<String> {
         .filter(|part| !part.is_empty())
         .collect();
     (parts.len() >= 2).then(|| parts.join("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 名字不限，只认有 `pyvenv.cfg` 的子目录；`.venv`、`venv` 在前，其余按名字排列。
+    #[test]
+    fn venvs_with_any_name_are_found_in_order() {
+        let dir = std::env::temp_dir().join(format!("winc-found-venvs-{}", std::process::id()));
+        for name in ["zeta", "venv", ".env", "env", ".venv", "src"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            if name != "src" {
+                std::fs::write(dir.join(name).join("pyvenv.cfg"), "").unwrap();
+            }
+        }
+        let names: Vec<_> = (venvs(&dir).iter())
+            .map(|root| root.file_name().unwrap().to_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, [".venv", "venv", ".env", "env", "zeta"]);
+        assert_eq!(auto_venv(&dir), Some(dir.join(".venv")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

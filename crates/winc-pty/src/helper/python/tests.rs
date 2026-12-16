@@ -95,3 +95,32 @@ fn the_chosen_environment_replaces_the_one_in_the_folder() {
         assert_eq!(value(&env, b"WINC_PYTHON_ENV"), None);
     }
 }
+
+/// 启动目录中没有 `.venv`、`venv` 时加载唯一一个其他名字的虚拟环境；有几个时不猜。
+#[test]
+fn a_single_environment_with_another_name_is_loaded() {
+    let t = Temp::new("other");
+    t.venv("py312");
+    let activate = |env: &mut Env| t.activate(b"pwsh.exe", &[], env);
+    let mut env = vec![(b"PATH".to_vec(), b"C:\\Windows".to_vec())];
+    activate(&mut env);
+    let root = t.0.join("py312");
+    assert_eq!(
+        value(&env, b"VIRTUAL_ENV"),
+        Some(root.to_str().unwrap().as_bytes())
+    );
+    assert_eq!(value(&env, b"VIRTUAL_ENV_PROMPT"), Some(&b"(py312) "[..]));
+
+    t.venv("env");
+    let mut env = vec![(b"PATH".to_vec(), b"C:\\Windows".to_vec())];
+    activate(&mut env);
+    assert_eq!(value(&env, b"VIRTUAL_ENV"), None);
+
+    t.venv("venv");
+    let mut env = vec![(b"PATH".to_vec(), b"C:\\Windows".to_vec())];
+    activate(&mut env);
+    assert_eq!(
+        value(&env, b"VIRTUAL_ENV"),
+        Some(t.0.join("venv").to_str().unwrap().as_bytes())
+    );
+}

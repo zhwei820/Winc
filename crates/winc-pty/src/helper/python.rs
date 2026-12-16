@@ -1,7 +1,7 @@
 //! Windows 原生交互式 shell 的 Python 环境：启动前将环境的程序目录加入环境变量。
 //!
 //! 加载用户为项目选择的环境（`WINC_PYTHON_ENV`，虚拟环境或 conda 环境），没有选择时探测启动目录
-//! 中的 `.venv`、`venv`；不读取激活脚本，不影响 WSL、SSH 或运行配置。
+//! 中的虚拟环境（见 [`auto_roots`]）；不读取激活脚本，不影响 WSL、SSH 或运行配置。
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,7 @@ const CONDA_DIRS: [&str; 6] = [
 
 /// 为没有参数的 Windows 原生 shell 加载 Python 环境。
 ///
-/// 应在终端辅助进程中调用：最多检查两个环境的配置文件与解释器。没有选择环境、已有活动环境时
+/// 应在终端辅助进程中调用：检查启动目录的子目录中的配置文件与解释器。没有选择环境、已有活动环境时
 /// 保留原值。
 pub(super) fn activate(cwd: &[u8], program: &[u8], args: &[Vec<u8>], env: &mut Env) {
     let name = program
@@ -64,7 +64,7 @@ pub(super) fn activate(cwd: &[u8], program: &[u8], args: &[Vec<u8>], env: &mut E
             if !root.is_absolute() {
                 return;
             }
-            vec![root.join(".venv"), root.join("venv")]
+            auto_roots(root)
         }
     };
     for root in roots {
@@ -73,6 +73,23 @@ pub(super) fn activate(cwd: &[u8], program: &[u8], args: &[Vec<u8>], env: &mut E
             break;
         }
     }
+}
+
+/// 启动目录 `dir` 中自动加载的候选环境：`.venv`、`venv`；两者都没有 `pyvenv.cfg` 时为唯一一个
+/// 其他名字的虚拟环境（有 `pyvenv.cfg` 的子目录），有几个时不猜，规则同 winc 询问的环境。
+fn auto_roots(dir: &Path) -> Vec<PathBuf> {
+    let named = vec![dir.join(".venv"), dir.join("venv")];
+    if named.iter().any(|root| root.join("pyvenv.cfg").is_file()) {
+        return named;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return named;
+    };
+    let others: Vec<PathBuf> = (entries.flatten())
+        .map(|entry| entry.path())
+        .filter(|root| root.join("pyvenv.cfg").is_file())
+        .collect();
+    if others.len() == 1 { others } else { named }
 }
 
 /// 环境 `root` 要加入 `PATH` 的目录和要设置的变量；不是有效的环境时为 `None`。

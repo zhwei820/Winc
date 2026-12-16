@@ -90,34 +90,46 @@ fn virtual_environments_run_relative_to_the_script() {
     };
     for (python, kind, windows, expected) in [
         (
-            Python::Venv(".venv", 0),
+            Python::Venv(".venv".into(), 0),
             ShellKind::Posix,
             false,
             "./.venv/bin/python",
         ),
         (
-            Python::Venv("venv", 2),
+            Python::Venv("venv".into(), 2),
             ShellKind::Posix,
             false,
             "../../venv/bin/python",
         ),
         (
-            Python::Venv(".venv", 1),
+            Python::Venv(".venv".into(), 1),
             ShellKind::Cmd,
             true,
             r"..\.venv\Scripts\python.exe",
         ),
         (
-            Python::Venv(".venv", 0),
+            Python::Venv(".venv".into(), 0),
             ShellKind::PowerShell,
             true,
             r".\.venv\Scripts\python.exe",
         ),
         (
-            Python::Venv(".venv", 1),
+            Python::Venv(".venv".into(), 1),
             ShellKind::Posix,
             true,
             "../.venv/Scripts/python.exe",
+        ),
+        (
+            Python::Venv("my env".into(), 1),
+            ShellKind::Posix,
+            false,
+            "'../my env/bin/python'",
+        ),
+        (
+            Python::Venv("my env".into(), 0),
+            ShellKind::PowerShell,
+            true,
+            r"& '.\my env\Scripts\python.exe'",
         ),
         (
             Python::Command("python3"),
@@ -158,7 +170,7 @@ fn virtual_environments_run_relative_to_the_script() {
     }
 
     let path = Path::new("/code/my project/tools/ci/run.py");
-    let python = || Python::Venv(".venv", 2);
+    let python = || Python::Venv(".venv".into(), 2);
     let config = script_config(path, root, ShellKind::Posix, (false, false), python).unwrap();
     assert_eq!(config.cwd.as_deref(), Some("tools/ci"));
     let (launch, _) = run_launch(&config, root, Some("/bin/zsh"), false, Vec::new());
@@ -167,8 +179,8 @@ fn virtual_environments_run_relative_to_the_script() {
 }
 
 /// Python 脚本的解释器：用户选择过时用选择的，其次项目由 uv 或 Poetry 管理时交给它们，再次是项目
-/// 目录中的虚拟环境（只认有 `pyvenv.cfg` 的目录，`.venv` 优先），都没有或脚本不在项目目录中时用
-/// 系统的解释器。
+/// 目录中的虚拟环境（只认有 `pyvenv.cfg` 的目录，名字不限，`.venv` 优先；没有 `.venv`、`venv`
+/// 时其他名字的只有一个才用），都没有或脚本不在项目目录中时用系统的解释器。
 #[test]
 fn python_scripts_use_the_project_tool_or_environment() {
     use script::{Python, python_for};
@@ -186,6 +198,20 @@ fn python_scripts_use_the_project_tool_or_environment() {
         Python::Command("python")
     );
 
+    std::fs::create_dir_all(dir.join("env")).unwrap();
+    std::fs::write(dir.join("env/pyvenv.cfg"), "").unwrap();
+    assert_eq!(
+        python_for(&script, &dir, false, None),
+        Python::Venv("env".into(), 1)
+    );
+    // 有几个其他名字的环境时不猜。
+    std::fs::create_dir_all(dir.join("py312")).unwrap();
+    std::fs::write(dir.join("py312/pyvenv.cfg"), "").unwrap();
+    assert_eq!(
+        python_for(&script, &dir, false, None),
+        Python::Command("python3")
+    );
+
     std::fs::create_dir_all(dir.join(".venv")).unwrap();
     assert_eq!(
         python_for(&script, &dir, false, None),
@@ -195,16 +221,16 @@ fn python_scripts_use_the_project_tool_or_environment() {
     std::fs::write(dir.join("venv/pyvenv.cfg"), "").unwrap();
     assert_eq!(
         python_for(&script, &dir, false, None),
-        Python::Venv("venv", 1)
+        Python::Venv("venv".into(), 1)
     );
     std::fs::write(dir.join(".venv/pyvenv.cfg"), "").unwrap();
     assert_eq!(
         python_for(&script, &dir, false, None),
-        Python::Venv(".venv", 1)
+        Python::Venv(".venv".into(), 1)
     );
     assert_eq!(
         python_for(&dir.join("run.py"), &dir, false, None),
-        Python::Venv(".venv", 0)
+        Python::Venv(".venv".into(), 0)
     );
     let outside = Path::new("/elsewhere/run.py");
     assert_eq!(

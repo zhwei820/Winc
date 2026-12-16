@@ -18,7 +18,7 @@ use crate::app::terminal::helper::{bytes_path, default_shell_applies};
 pub(crate) enum TermPython {
     /// 不加载。
     Off,
-    /// 加载启动目录中的 `.venv`、`venv`（有的话）。
+    /// 加载启动目录中的虚拟环境（有的话，见 [`found::auto_venv`]）。
     Found,
     /// 加载用户为项目选择的环境，值是环境的目录。
     Chosen(PathBuf),
@@ -69,9 +69,9 @@ impl App {
     /// 再建。
     ///
     /// 用户为项目选择过解释器时，打开的目录中的终端加载它所在的环境，不再询问。否则看启动目录中
-    /// 的 `.venv`、`venv`：环境里的程序排在 `PATH` 最前，会先于系统中的同名命令运行，因此每个环境
-    /// 只在用户同意后加载；回答按环境的目录记录（见 [`App::answered_python_environment`]）。没有
-    /// 窗口（测试）时无法询问，按同意处理。
+    /// 的虚拟环境（[`found::auto_venv`]）：环境里的程序排在 `PATH` 最前，会先于系统中的同名命令
+    /// 运行，因此每个环境只在用户同意后加载；回答按环境的目录记录（见
+    /// [`App::answered_python_environment`]）。没有窗口（测试）时无法询问，按同意处理。
     pub(in crate::app) fn python_choices(&mut self) -> Option<Vec<TermPython>> {
         let count = self.terminal.want.len();
         if self.config.terminal_shell_integration == Some(false) {
@@ -93,11 +93,11 @@ impl App {
                 choices.push(chosen);
                 continue;
             }
-            let candidates = [".venv", "venv"].map(|name| dir.join(name));
-            // 远端的目录不能在界面线程上查询：按文件树上看得到的目录判断，看不到时不加载，
-            // 不会在没有询问的情况下加载远端的环境。
+            // 远端的目录不能在界面线程上查询：只按文件树上看得到的 `.venv`、`venv` 判断，看不到
+            // 时不加载，不会在没有询问的情况下加载远端的环境。
             let venv = if winc_backend::is_remote(&dir) {
                 let listed = |venv: &PathBuf| self.known_folder(venv) == Some(true);
+                let candidates = found::VENV_NAMES.map(|name| dir.join(name));
                 match candidates.into_iter().find(listed) {
                     Some(venv) => Some(venv),
                     None => {
@@ -106,8 +106,7 @@ impl App {
                     }
                 }
             } else {
-                let found = |venv: &PathBuf| winc_backend::fs::is_file(venv.join("pyvenv.cfg"));
-                candidates.into_iter().find(found)
+                found::auto_venv(&dir)
             };
             let Some(venv) = venv else {
                 choices.push(TermPython::Found);
