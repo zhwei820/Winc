@@ -460,9 +460,27 @@ impl App {
                 summaries.extend(read);
                 version.fetch_add(1, std::sync::atomic::Ordering::Release);
             };
+            // 先列出所有仓库的工作树并写入，再逐个读状态：读状态慢，读取常被新一轮取消，放在一起
+            // 时排在后面的仓库总轮不到，超出上限的位置就一直没有分支（见 `place_state`）。读取失败
+            // （包括被取消）时保留上次的列表。
+            let mut listed = Vec::new();
+            for root in repositories {
+                if cancel.is_cancelled() {
+                    return;
+                }
+                let trees = match git.worktrees(&root, &cancel) {
+                    Ok(trees) => {
+                        let mut known = worktrees.lock().unwrap_or_else(PoisonError::into_inner);
+                        known.insert(root.clone(), trees.clone());
+                        trees
+                    }
+                    Err(_) => Vec::new(),
+                };
+                listed.push((root, trees));
+            }
+            version.fetch_add(1, std::sync::atomic::Ordering::Release);
             let mut left = SUMMARY_REPOSITORIES;
-            'repositories: for root in repositories {
-                let trees = git.worktrees(&root, &cancel).unwrap_or_default();
+            'repositories: for (root, trees) in listed {
                 let paths: Vec<PathBuf> = if trees.is_empty() {
                     vec![root.clone()]
                 } else {
@@ -495,10 +513,6 @@ impl App {
                     *divergence.lock().unwrap_or_else(PoisonError::into_inner) = fresh;
                     version.fetch_add(1, std::sync::atomic::Ordering::Release);
                 }
-                worktrees
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(root, trees);
                 // 超出上限的位置不运行 `git status`，分支取自上面读到的工作树（见 `place_state`）。
                 for path in paths {
                     if cancel.is_cancelled() {

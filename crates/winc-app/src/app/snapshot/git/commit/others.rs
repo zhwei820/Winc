@@ -109,6 +109,29 @@ fn the_location_menu_marks_repositories_with_pending_changes() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// 窗口标题（程序坞菜单列出的名字）带当前分支；有未提交的更改时带圆点，提交干净后去掉。
+#[test]
+fn the_window_title_shows_the_branch_and_pending_changes() {
+    let Some((mut app, a, _b)) = two_repositories("git-window-title", false) else {
+        return;
+    };
+    app.git_refresh();
+    app.poll_git();
+    assert_eq!(app.git.root.as_ref(), Some(&a));
+    let branch = app.current_branch_label();
+    assert_ne!(branch, "HEAD");
+    let title = app.window_title().unwrap();
+    assert!(title.contains(&format!("[{branch}]")), "{title}");
+    assert!(title.ends_with(" ●"), "{title}");
+    git_in(&a, &["add", "-A"]);
+    git_in(&a, &["commit", "-q", "-m", "clean"]);
+    app.git_refresh();
+    app.poll_git();
+    let title = app.window_title().unwrap();
+    assert!(!title.contains('●'), "{title}");
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
 /// 设为隐藏改动圆点的仓库：有改动也不带圆点，状态栏的位置按钮同样不带；再次切换后恢复。
 #[test]
 fn a_quiet_repository_shows_no_pending_dot() {
