@@ -42,7 +42,7 @@ use ropey::Rope;
 use winc_editor::diff_view::{BlameSource, DiffSide, DiffView};
 use winc_editor::encoding::{decode_known, decode_unknown};
 use winc_editor::format::Cancel;
-use winc_editor::git::{self, Branch, Change, Git, Stash, Status, Unavailable, Worktree};
+use winc_editor::git::{self, Branch, Change, Git, Head, Stash, Status, Unavailable, Worktree};
 use winc_editor::shell::Shell;
 use winc_editor::{DocumentId, Encoding, LARGE_FILE, looks_binary};
 use winc_i18n::t;
@@ -171,7 +171,7 @@ struct Refs {
 /// 读取分支和改动数的位置数上限（个）。
 ///
 /// 每个位置运行一次 `git status`；该上限避免包含大量仓库的目录在后台占用过多进程。
-const SUMMARY_REPOSITORIES: usize = 32;
+pub(crate) const SUMMARY_REPOSITORIES: usize = 32;
 
 /// 后台深层查找的结果：（查找的目录，找到的仓库）。
 type ScannedRepositories = (PathBuf, Vec<PathBuf>);
@@ -303,6 +303,8 @@ pub(crate) struct GitState {
     diffs_seen: u64,
     /// 各仓库最近一次读取的工作树；位置选择器据此在仓库下列出工作树。
     summary_worktrees: Arc<Mutex<HashMap<PathBuf, Vec<Worktree>>>>,
+    /// 只有一个工作树的仓库（`summary_worktrees` 里是空列表）直接读 `HEAD` 文件得到的分支。
+    summary_heads: Arc<Mutex<HashMap<PathBuf, Head>>>,
     /// 离开各仓库时记下的分支、储藏、工作树和上一次提交，切换回去时先显示。
     kept: HashMap<PathBuf, location_picker::KeptRefs>,
     /// 排好的全部位置，见 `App::cached_places`。
@@ -467,6 +469,7 @@ impl Default for GitState {
             summaries_version: Arc::default(),
             diffs_seen: 0,
             summary_worktrees: Arc::default(),
+            summary_heads: Arc::default(),
             kept: HashMap::new(),
             places: std::cell::RefCell::new(None),
             summary_divergence: Arc::default(),
@@ -641,6 +644,9 @@ impl App {
             self.git
                 .summary_worktrees
                 .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
+            (self.git.summary_heads.lock())
                 .unwrap_or_else(PoisonError::into_inner)
                 .clear();
             self.git.kept.clear();

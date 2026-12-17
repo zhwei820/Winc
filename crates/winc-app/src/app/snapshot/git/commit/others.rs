@@ -132,6 +132,44 @@ fn the_window_title_shows_the_branch_and_pending_changes() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
+/// 超出读取上限、只有一个工作树的仓库不读状态，位置选择器里也显示分支（取自 `HEAD` 文件）。
+#[test]
+fn repositories_beyond_the_status_limit_still_show_their_branch() {
+    let dir = search_folder("git-location-beyond-limit");
+    let count = crate::app::git::SUMMARY_REPOSITORIES + 2;
+    for i in 0..count {
+        let repo = dir.join(format!("r{i:02}"));
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        std::fs::write(repo.join("src/main.rs"), "fn main() { }\n").unwrap();
+        if !make_repo(&repo) {
+            return;
+        }
+    }
+    let mut app = app_with(&dir, false);
+    app.config.repository_scan_depth = Some(1);
+    app.settings_toggle(Setting::GitModule);
+    if git_unusable(&app) {
+        return;
+    }
+    app.git_refresh();
+    app.git_read_summaries();
+    app.poll_git();
+    let places = app.location_places();
+    assert_eq!(places.len(), count);
+    for place in places.iter() {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&place.path)
+            .args(["branch", "--show-current"])
+            .output()
+            .unwrap();
+        let branch = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        let head = app.place_state(&place.path).head;
+        assert_eq!(head.as_deref(), Some(branch.as_str()), "{}", place.path.display());
+    }
+    let _ = std::fs::remove_dir_all(app.editor.root().unwrap());
+}
+
 /// 设为隐藏改动圆点的仓库：有改动也不带圆点，状态栏的位置按钮同样不带；再次切换后恢复。
 #[test]
 fn a_quiet_repository_shows_no_pending_dot() {

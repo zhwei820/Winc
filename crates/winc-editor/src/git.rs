@@ -578,6 +578,23 @@ fn git_dir(root: &Path) -> Option<PathBuf> {
     Some(crate::host::resolve(root, target))
 }
 
+/// 直接读 `.git/HEAD` 文件得到仓库 `root` 签出的分支或游离的提交，不运行 `git`；读不到时返回 `None`。
+pub fn read_head(root: &Path) -> Option<Head> {
+    let text = winc_backend::fs::read_to_string(git_dir(root)?.join("HEAD")).ok()?;
+    let text = text.trim();
+    match text.strip_prefix("ref:") {
+        Some(target) => {
+            let target = target.trim();
+            let name = target.strip_prefix("refs/heads/").unwrap_or(target);
+            Some(Head::Branch(name.to_owned()))
+        }
+        None if !text.is_empty() && text.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Some(Head::Detached(text.chars().take(7).collect()))
+        }
+        None => None,
+    }
+}
+
 /// 仓库共用的 `git` 目录：工作树（`git worktree`）的 `.git` 文件指向它自己的目录，hooks、
 /// 各工作树的记录（`worktrees/`）在那里的 `commondir` 所指的目录里。
 fn git_common_dir(root: &Path) -> Option<PathBuf> {

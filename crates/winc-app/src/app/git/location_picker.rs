@@ -375,12 +375,15 @@ impl App {
         })
     }
 
-    /// 后台读到的工作树列表里目录 `path` 签出的分支，游离时是提交号。
+    /// 后台读到的工作树列表（只有一个工作树时是 `HEAD` 文件）里目录 `path` 签出的分支，游离时是提交号。
     fn worktree_head(&self, path: &Path) -> Option<String> {
         let known = self.git.summary_worktrees.lock();
         let known = known.unwrap_or_else(PoisonError::into_inner);
-        let tree = known.values().flatten().find(|w| w.path == path)?;
-        tree.head.as_ref().map(head_text)
+        if let Some(tree) = known.values().flatten().find(|w| w.path == path) {
+            return tree.head.as_ref().map(head_text);
+        }
+        let heads = self.git.summary_heads.lock();
+        heads.unwrap_or_else(PoisonError::into_inner).get(path).map(head_text)
     }
 
     /// 位置 `place` 是否有未提交的更改或未推送的提交；设为不提示改动的位置不算。
@@ -444,6 +447,7 @@ impl App {
         let summaries = Arc::clone(&self.git.summaries);
         let version = Arc::clone(&self.git.summaries_version);
         let worktrees = Arc::clone(&self.git.summary_worktrees);
+        let heads = Arc::clone(&self.git.summary_heads);
         let divergence = Arc::clone(&self.git.summary_divergence);
         let cache = Arc::clone(&self.git.untracked_lines);
         let current = self.git.root.clone();
@@ -476,6 +480,14 @@ impl App {
                     }
                     Err(_) => Vec::new(),
                 };
+                // 只有一个工作树时 `worktrees` 不运行 `git`，列表是空的，分支要从 `HEAD` 文件读。
+                if trees.is_empty() {
+                    let mut known = heads.lock().unwrap_or_else(PoisonError::into_inner);
+                    match winc_editor::git::read_head(&root) {
+                        Some(head) => drop(known.insert(root.clone(), head)),
+                        None => drop(known.remove(&root)),
+                    }
+                }
                 listed.push((root, trees));
             }
             version.fetch_add(1, std::sync::atomic::Ordering::Release);
