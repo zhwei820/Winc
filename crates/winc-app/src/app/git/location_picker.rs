@@ -60,16 +60,20 @@ pub struct PlaceState {
 
 impl PlaceState {
     fn of(status: &Status) -> PlaceState {
-        let head = status.head.as_ref().map(|head| match head {
-            Head::Branch(name) => name.clone(),
-            Head::Detached(oid) => t!("git-worktree-detached", oid = oid.as_str()),
-        });
         PlaceState {
-            head,
+            head: status.head.as_ref().map(head_text),
             ahead: status.ahead,
             behind: status.behind,
             changes: status.entries.len(),
         }
+    }
+}
+
+/// 位置上显示的 `HEAD`：分支名，游离时是提交号。
+fn head_text(head: &Head) -> String {
+    match head {
+        Head::Branch(name) => name.clone(),
+        Head::Detached(oid) => t!("git-worktree-detached", oid = oid.as_str()),
     }
 }
 
@@ -360,11 +364,23 @@ impl App {
         {
             return PlaceState::of(status);
         }
-        (self.git.summaries.lock())
+        let read = (self.git.summaries.lock())
             .unwrap_or_else(PoisonError::into_inner)
             .get(path)
-            .map(PlaceState::of)
-            .unwrap_or_default()
+            .map(PlaceState::of);
+        // 没读状态的位置（超出 `SUMMARY_REPOSITORIES`）只知道工作树列表里的分支。
+        read.unwrap_or_else(|| PlaceState {
+            head: self.worktree_head(path),
+            ..PlaceState::default()
+        })
+    }
+
+    /// 后台读到的工作树列表里目录 `path` 签出的分支，游离时是提交号。
+    fn worktree_head(&self, path: &Path) -> Option<String> {
+        let known = self.git.summary_worktrees.lock();
+        let known = known.unwrap_or_else(PoisonError::into_inner);
+        let tree = known.values().flatten().find(|w| w.path == path)?;
+        tree.head.as_ref().map(head_text)
     }
 
     /// 位置 `place` 是否有未提交的更改或未推送的提交；设为不提示改动的位置不算。
@@ -483,9 +499,13 @@ impl App {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(root, trees);
+                // 超出上限的位置不运行 `git status`，分支取自上面读到的工作树（见 `place_state`）。
                 for path in paths {
-                    if cancel.is_cancelled() || left == 0 {
+                    if cancel.is_cancelled() {
                         break 'repositories;
+                    }
+                    if left == 0 {
+                        break;
                     }
                     left -= 1;
                     if let Ok(mut status) = git.status(&path, &cancel) {
