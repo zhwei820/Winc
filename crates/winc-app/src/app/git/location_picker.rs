@@ -383,7 +383,10 @@ impl App {
             return tree.head.as_ref().map(head_text);
         }
         let heads = self.git.summary_heads.lock();
-        heads.unwrap_or_else(PoisonError::into_inner).get(path).map(head_text)
+        heads
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(path)
+            .map(head_text)
     }
 
     /// 位置 `place` 是否有未提交的更改或未推送的提交；设为不提示改动的位置不算。

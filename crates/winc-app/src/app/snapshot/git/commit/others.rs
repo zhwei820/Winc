@@ -165,7 +165,12 @@ fn repositories_beyond_the_status_limit_still_show_their_branch() {
             .unwrap();
         let branch = String::from_utf8_lossy(&out.stdout).trim().to_owned();
         let head = app.place_state(&place.path).head;
-        assert_eq!(head.as_deref(), Some(branch.as_str()), "{}", place.path.display());
+        assert_eq!(
+            head.as_deref(),
+            Some(branch.as_str()),
+            "{}",
+            place.path.display()
+        );
     }
     let _ = std::fs::remove_dir_all(app.editor.root().unwrap());
 }

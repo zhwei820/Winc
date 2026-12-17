@@ -165,7 +165,15 @@ mod tests {
     #[test]
     fn hidden_commands_leave_no_stray_separators() {
         use Action::*;
-        let actions = [None, Some(Save), None, Some(GitShowLog), None, Some(Quit), None];
+        let actions = [
+            None,
+            Some(Save),
+            None,
+            Some(GitShowLog),
+            None,
+            Some(Quit),
+            None,
+        ];
         let items = visible(actions, |action| action != GitShowLog);
         assert_eq!(items, [Some(Save), None, Some(Quit)]);
     }
