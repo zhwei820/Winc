@@ -581,9 +581,9 @@ impl App {
     }
 
     /// 检查完了，确认移除：写明有多少没提交的改动（有改动时没有默认按钮，↩ 不会误删）；分支
-    /// 已合并时可以勾选一起删除（默认勾上）。
+    /// 已合并时可以勾选一起删除（默认不勾）。
     ///
-    /// 没有窗口时（测试中）直接移除，已合并的分支一起删。
+    /// 没有窗口时（测试中）直接移除，分支留着。
     pub(super) fn confirm_remove_worktree(&mut self, remove: RemoveCheck) {
         let RemoveCheck {
             path,
@@ -633,7 +633,7 @@ impl App {
             let label = deletable
                 .as_ref()
                 .map(|b| t!("git-worktree-remove-delete-branch", branch = b.as_str()));
-            let checkbox = label.as_deref().map(|l| (l, true));
+            let checkbox = label.as_deref().map(|l| (l, false));
             let shown =
                 self.present_alert(&message, &detail, buttons, checkbox, move |i, checked| {
                     let branch = deletable.clone().filter(|_| checked);
@@ -645,9 +645,9 @@ impl App {
             }
             return;
         }
-        // 没有窗口（测试中）时直接移除，已合并的分支与提示框上的默认选择一样一并删除。
-        let _ = message;
-        self.remove_worktree_now(&path, deletable);
+        // 没有窗口（测试中）时直接移除，与提示框上的默认选择一样不删分支。
+        let _ = (message, deletable);
+        self.remove_worktree_now(&path, None);
     }
 
     /// 移除工作树 `path`：目录移到废纸篓（和文件树的删除一样能找回），再在后台清掉 git 里这一个
