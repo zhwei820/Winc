@@ -101,8 +101,9 @@ fn split_upstream_picks_the_longest_remote_prefix() {
     assert_eq!(split_upstream("other/dev", &remotes), None);
 }
 
-/// 提交视图分支一组的菜单只列切换、拉取、获取、删除、网页和复制名字，按这个顺序分组；当前分支
-/// 没有切换和删除，远程分支没有拉取但能获取、切换，没有上游的本地分支不能拉取、获取。
+/// 提交视图分支一组的菜单只列切换、在新工作树中签出、拉取、获取、删除、网页和复制名字，按这个
+/// 顺序分组；当前分支没有切换、新工作树和删除，远程分支没有拉取但能获取、切换、签出到新工作树，
+/// 没有上游的本地分支不能拉取、获取。
 #[test]
 fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     let ops = |b: Branch, web: bool| -> Vec<Option<(BranchOp, bool)>> {
@@ -119,6 +120,7 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
         ops(branch("dev", false, false, Some("origin/dev")), true),
         [
             Some((Checkout, true)),
+            Some((NewWorktree, true)),
             None,
             Some((Pull, true)),
             Some((Fetch, true)),
@@ -143,6 +145,7 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
         ops(branch("origin/dev", true, false, None), false),
         [
             Some((Checkout, true)),
+            Some((NewWorktree, true)),
             None,
             Some((Fetch, true)),
             None,
@@ -152,7 +155,7 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
         ]
     );
     assert_eq!(
-        ops(branch("local", false, false, None), false)[2..4],
+        ops(branch("local", false, false, None), false)[3..5],
         [Some((Pull, false)), Some((Fetch, false))]
     );
 }

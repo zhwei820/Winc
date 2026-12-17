@@ -82,9 +82,10 @@ impl BranchOp {
         ],
     ];
 
-    /// 提交视图分支一组的右键菜单只列这几项：切换、拉取和获取、删除、网页、复制名字。
+    /// 提交视图分支一组的右键菜单只列这几项：切换和在新工作树中签出、拉取和获取、删除、网页、
+    /// 复制名字。
     pub(crate) const SIDEBAR: [&[BranchOp]; 5] = [
-        &[BranchOp::Checkout],
+        &[BranchOp::Checkout, BranchOp::NewWorktree],
         &[BranchOp::Pull, BranchOp::Fetch],
         &[BranchOp::Delete, BranchOp::RemoveWorktree],
         &[BranchOp::OpenInBrowser],
