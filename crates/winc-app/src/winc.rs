@@ -20,7 +20,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
-use cpui_render::FontSystem;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopClosed, EventLoopProxy};
@@ -1301,7 +1300,8 @@ impl Winc {
         });
         let (config, cascade, fonts) = from.unwrap_or_default();
         // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
-        let fonts = match fonts.map_or_else(|| FontSystem::new(&font_set(&config)), Ok) {
+        let fonts = match fonts.map_or_else(|| crate::app::new_font_system(&font_set(&config)), Ok)
+        {
             Ok(fonts) => fonts,
             Err(e) => {
                 eprintln!("winc: 无法初始化渲染：{e}");
@@ -1310,6 +1310,7 @@ impl Winc {
         };
         let mut editor = Editor::default();
         editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
+        editor.set_indent_defaults(config.insert_spaces, config.tab_width);
         let (key, proxy) = self.reserve();
         let mut app = App::new(editor, proxy, Bench::off(), config, fonts, template.themes);
         app.watch_git_output();
@@ -1393,6 +1394,12 @@ impl ApplicationHandler<Envelope> for Winc {
                 *self.shared.update_state.borrow_mut() = state;
                 for slot in &mut self.windows {
                     slot.app.request_redraw();
+                }
+            }
+            // Windows 的每个窗口都会收到系统广播，门户则只发一次。
+            UserEvent::SystemThemeChanged(theme) if cfg!(windows) => {
+                if let Some(app) = self.recipient(envelope.to) {
+                    app.system_theme_changed(theme);
                 }
             }
             UserEvent::SystemThemeChanged(theme) => {

@@ -215,6 +215,7 @@ impl SettingsPage {
                     t!("settings-group-text"),
                     vec![
                         S::TabWidth,
+                        S::InsertSpaces,
                         S::WordWrap,
                         S::WholeLines,
                         S::AlignColumns,
@@ -654,7 +655,8 @@ impl Setting {
             | S::EditorSize
             | S::EditorLineHeight
             | S::EditorFontWeight
-            | S::TabWidth => SettingsPage::Editor,
+            | S::TabWidth
+            | S::InsertSpaces => SettingsPage::Editor,
             S::EditorLigatures | S::ItalicComments | S::WheelZoom => SettingsPage::Editor,
             S::LineNumbers | S::WordWrap | S::EditorRulers | S::WordSeparators => {
                 SettingsPage::Editor

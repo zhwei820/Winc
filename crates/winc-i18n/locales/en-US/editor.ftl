@@ -75,6 +75,7 @@ editor-timestamp-utc = UTC: { $time }
 editor-timestamp-local = Local: { $time } ({ $offset })
 editor-usages-not-found = No other usages of “{ $name }” found
 editor-header-source-not-found = No matching header or source file found
+editor-related-file-not-found = No related file in this folder
 editor-definition-at-caret = The cursor is already at the definition of “{ $name }”
 editor-definition-not-found = No definition of “{ $name }” found
 editor-implementation-not-found = No implementation of “{ $name }” found

@@ -190,6 +190,12 @@ impl App {
             } else {
                 CursorIcon::Default
             }
+        } else if let Some(drag) = self.commit_dragging() {
+            if drag.target.is_none() && self.commit_parts().list.contains(x, y) {
+                CursorIcon::NotAllowed
+            } else {
+                CursorIcon::Default
+            }
         } else if matches!(
             self.pointer.drag,
             Drag::OutlineDivider { .. }
@@ -266,7 +272,9 @@ impl App {
                     | crate::app::git::log::LogTarget::CopyRef(_)
                     | crate::app::git::log::LogTarget::ToggleBranches
             ) | Hover::TerminalBlock(_)
-                | Hover::Diff(crate::app::DiffTarget::Sticky(..))
+                | Hover::Diff(
+                    crate::app::DiffTarget::Sticky(..) | crate::app::DiffTarget::ImageZoom
+                )
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownInsert(..)
                 | Hover::MarkdownToc(

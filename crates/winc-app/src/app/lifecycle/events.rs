@@ -188,8 +188,15 @@ impl ApplicationHandler<UserEvent> for App {
         // 画好，提交后解除遮蔽（见 `App::redraw`）。
         #[cfg(windows)]
         {
+            // 系统设置变化时经窗口自己的代理通知应用，没有代理时不通知。
+            let proxy = self.link.proxy.clone();
+            let theme_changed = Box::new(move |theme| {
+                if let Some(proxy) = &proxy {
+                    let _ = proxy.send_event(UserEvent::SystemThemeChanged(theme));
+                }
+            });
             self.touch.window_input =
-                crate::windows::WindowInput::new(&window, self.window.controls);
+                crate::windows::WindowInput::new(&window, self.window.controls, theme_changed);
             // 同时把窗口的圆角偏好设为圆角：标题栏由应用绘制时，系统默认不一定绘制圆角。
             self.window.corners_supported = crate::windows::request_round_corners(&window);
             crate::windows::keep_shadow(
@@ -210,7 +217,8 @@ impl ApplicationHandler<UserEvent> for App {
             crate::macos::make_invisible(&window);
         }
 
-        // macOS、Windows 上没有固定主题时，窗口建好后才能查询系统外观。
+        // macOS 上没有固定主题时，窗口建好后才能查询系统外观。Windows、X11、Wayland 上建窗口之前
+        // 就已定下。
         let theme = theme.or_else(|| window.theme()).unwrap_or(Theme::Dark);
         self.palette = self.theme_palette(theme == Theme::Dark);
 
@@ -494,6 +502,7 @@ impl App {
                     self.update_terminal_link();
                 }
                 self.update_text_link();
+                self.text_drag_modifiers_changed();
                 // 按住主修饰键时行尾追溯标注变为链接。
                 if matches!(self.pointer.hover, Hover::InlineBlame(_)) {
                     self.update_cursor_icon();
@@ -701,6 +710,7 @@ impl App {
             | UserEvent::GitCommit
             | UserEvent::GitBase
             | UserEvent::GitOperated
+            | UserEvent::TerminalEnvironment
             | UserEvent::RemoteConnected
             | UserEvent::RemoteListed
             | UserEvent::FolderListed
@@ -726,7 +736,8 @@ impl App {
             | UserEvent::Replaced
             | UserEvent::Wrapped
             | UserEvent::Compared
-            | UserEvent::FilesCompared) => self.finished(done),
+            | UserEvent::FilesCompared
+            | UserEvent::RelatedFound) => self.finished(done),
             UserEvent::Rediffed => self.poll_rediffs(),
             UserEvent::HexFetched => self.request_redraw(),
             UserEvent::Outline => self.poll_outline(),
@@ -923,6 +934,18 @@ impl App {
                 });
                 if let Some(command) = command {
                     self.run_menu_command(command);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            UserEvent::NativeMenuClosed(id) => {
+                if self.overlays.native_menu == Some(id) {
+                    self.overlays.native_menu = None;
+                    if self.popup().is_none() {
+                        self.overlays.menu_button = None;
+                    }
+                    // 系统跟踪菜单时收走了这次按下的松开：它保持的布局到此结束。
+                    self.end_pane_hold_after_press();
+                    self.request_redraw();
                 }
             }
             #[cfg(target_os = "macos")]
