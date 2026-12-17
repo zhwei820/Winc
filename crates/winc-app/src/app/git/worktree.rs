@@ -262,15 +262,28 @@ impl App {
         } else {
             name.to_owned()
         };
-        Some(match self.git.main_worktree() {
+        let mut title = match self.git.main_worktree() {
             Some(main) => format!("{name} — {}", worktree_name(main)),
             None => name,
-        })
+        };
+        let branch = self.git.branches.iter().find(|b| b.current && !b.remote);
+        if let Some(branch) = branch {
+            title.push_str(&format!(" [{}]", branch.name));
+        }
+        // 与提交视图按钮上的改动圆点同一条件。
+        if self.commit_count_text().is_some() {
+            title.push_str(" ●");
+        }
+        Some(title)
     }
 
-    /// 按打开的目录设置窗口标题，见 [`App::window_title`]。
+    /// 按打开的目录设置窗口标题，见 [`App::window_title`]。与上次设的相同时不再设：`AppKit`
+    /// 改标题会重排标题栏，而 Git 状态每次刷新都会来这里。
     pub(in crate::app) fn update_window_title(&self) {
-        if let Some(title) = self.window_title() {
+        let Some(title) = self.window_title() else {
+            return;
+        };
+        if self.window.title.replace(title.clone()) != title {
             self.set_window_title(&title);
         }
     }

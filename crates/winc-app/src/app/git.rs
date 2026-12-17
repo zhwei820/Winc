@@ -1455,6 +1455,7 @@ impl App {
             }
             // 改动全部提交后，提交卡片随之收起。
             self.settle_commit_focus();
+            self.update_window_title();
             self.request_redraw();
         }
         self.refresh_other_diffs();
