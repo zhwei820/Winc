@@ -158,7 +158,9 @@ pub struct Branch {
     pub gone: bool,
     /// 配了上游（`branch.<名字>.merge`），但远程的获取规则不包含它（单分支克隆等），本地没有对应
     /// 的远程跟踪分支：`upstream` 为 `None`，和上游差多少不知道，但不是没发布过。
-    pub unmapped: bool,
+    ///
+    /// 值是配置里的上游，写法同 `upstream`（`origin/task/x`），本地没有这个引用。
+    pub unmapped: Option<String>,
     /// 该分支指向的完整提交号。
     ///
     /// 提交、推送、获取使分支移动时随之变化，据此判断开着的日志是否需要重新读取。

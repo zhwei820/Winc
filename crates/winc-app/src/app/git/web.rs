@@ -32,7 +32,7 @@ impl App {
     pub(in crate::app) fn branch_web_link(&self, branch: &Branch) -> Option<String> {
         let tracked = match branch.remote {
             true => Some(branch.name.as_str()),
-            false => branch.upstream.as_deref(),
+            false => branch.upstream.as_deref().or(branch.unmapped.as_deref()),
         }?;
         let (remote, name) = split_upstream(tracked, &self.git.remotes)?;
         Some(self.web_repo(Some(remote))?.branch(name))

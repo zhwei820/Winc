@@ -1343,7 +1343,7 @@ impl App {
         };
         let branch = self.git.branches.iter().find(|b| b.current && !b.remote)?;
         // 上游已不存在或不在获取规则里的分支推送过，分不清这个提交发布了没有，按发布过算。
-        let unpublished = branch.upstream.is_none() && !branch.gone && !branch.unmapped;
+        let unpublished = branch.upstream.is_none() && !branch.gone && branch.unmapped.is_none();
         (unpublished || status.ahead > 0).then_some(last)
     }
 

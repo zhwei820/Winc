@@ -175,7 +175,7 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
                 current: head == "*",
                 upstream,
                 gone: false,
-                unmapped: false,
+                unmapped: None,
                 oid,
                 time,
                 local: date,
@@ -192,7 +192,7 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
                 current: false,
                 upstream: None,
                 gone: false,
-                unmapped: false,
+                unmapped: None,
                 oid,
                 time,
                 local: date,
@@ -227,7 +227,7 @@ pub(super) fn parse_branches(output: &str) -> Vec<Branch> {
 /// 的本地分支。上游在本仓库（远程为 `.`）的不算。
 pub(super) fn mark_unmapped(branches: &mut [Branch], config: &str) {
     let mut remotes: HashMap<&str, &str> = HashMap::new();
-    let mut merges: HashSet<&str> = HashSet::new();
+    let mut merges: HashMap<&str, &str> = HashMap::new();
     for (key, value) in config.split('\0').filter_map(|e| e.split_once('\n')) {
         let Some(rest) = key.strip_prefix("branch.") else {
             continue;
@@ -235,14 +235,21 @@ pub(super) fn mark_unmapped(branches: &mut [Branch], config: &str) {
         if let Some(name) = rest.strip_suffix(".remote") {
             remotes.insert(name, value);
         } else if let Some(name) = rest.strip_suffix(".merge") {
-            merges.insert(name);
+            merges.insert(name, value);
         }
     }
     for branch in branches.iter_mut().filter(|b| !b.remote) {
+        if branch.upstream.is_some() || branch.gone {
+            continue;
+        }
         let name = branch.name.as_str();
-        let remote = remotes.get(name).is_some_and(|r| *r != ".");
-        branch.unmapped =
-            branch.upstream.is_none() && !branch.gone && remote && merges.contains(name);
+        let (Some(&remote), Some(&merge)) = (remotes.get(name), merges.get(name)) else {
+            continue;
+        };
+        if remote != "." {
+            let merge = merge.strip_prefix("refs/heads/").unwrap_or(merge);
+            branch.unmapped = Some(format!("{remote}/{merge}"));
+        }
     }
 }
 

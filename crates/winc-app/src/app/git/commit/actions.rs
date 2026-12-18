@@ -107,7 +107,7 @@ impl App {
         if self.git.branches.is_empty() {
             return SyncState::Hidden;
         }
-        if (self.git.branches.iter()).any(|b| b.current && !b.remote && b.unmapped) {
+        if (self.git.branches.iter()).any(|b| b.current && !b.remote && b.unmapped.is_some()) {
             return SyncState::Unmapped;
         }
         if !self.has_upstream() {

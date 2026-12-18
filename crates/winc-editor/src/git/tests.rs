@@ -98,11 +98,10 @@ fn an_upstream_outside_the_fetch_refspec_is_unmapped() {
                   branch.here.remote\n.\0branch.here.merge\nrefs/heads/main\0\
                   branch.gone.remote\norigin\0branch.gone.merge\nrefs/heads/gone\0";
     mark_unmapped(&mut branches, config);
-    let unmapped: Vec<&str> = (branches.iter())
-        .filter(|b| b.unmapped)
-        .map(|b| b.name.as_str())
+    let unmapped: Vec<(&str, &str)> = (branches.iter())
+        .filter_map(|b| Some((b.name.as_str(), b.unmapped.as_deref()?)))
         .collect();
-    assert_eq!(unmapped, ["task/a.b"]);
+    assert_eq!(unmapped, [("task/a.b", "origin/task/a.b")]);
 }
 
 /// 返回不依赖本机全局配置的 `git`：给定提交身份，关掉提交签名。

@@ -438,7 +438,7 @@ pub(crate) fn branch_ops(
                 BranchOp::Pull | BranchOp::Fetch if !has_remotes => false,
                 // 远程仓库有网页、分支在远程仓库里（远程分支，或有上游的本地分支）时才有网页。
                 BranchOp::OpenInBrowser | BranchOp::CopyWebLink => {
-                    web && (branch.remote || branch.upstream.is_some())
+                    web && (branch.remote || tracked(branch))
                 }
                 // 当前分支不能签出、合并、变基、删除自己。
                 _ if branch.current => matches!(
@@ -483,9 +483,9 @@ pub(crate) fn branch_ops(
                     BranchOp::Checkout if elsewhere => true,
                     BranchOp::Checkout if gone => false,
                     // 没有上游（含上游已被删除）时无从拉取；在其他工作树签出的分支 git 不允许更新。
-                    BranchOp::Pull => !busy && branch.upstream.is_some() && !elsewhere,
+                    BranchOp::Pull => !busy && tracked(branch) && !elsewhere,
                     // 获取不动本地分支：远程分支、有上游的本地分支都能获取。
-                    BranchOp::Fetch => !busy && (branch.remote || branch.upstream.is_some()),
+                    BranchOp::Fetch => !busy && (branch.remote || tracked(branch)),
                     _ => !busy,
                 };
                 MenuEntry::Item(GitBranch(op, index), enabled)
@@ -501,6 +501,12 @@ pub(crate) fn branch_ops(
         entries.extend(group);
     }
     entries
+}
+
+/// 本地分支配了远程上游：包括获取规则不含上游、本地没有远程跟踪分支的（单分支克隆）。
+/// 拉取、获取、网页链接都按配置走，不需要远程跟踪分支。
+fn tracked(branch: &Branch) -> bool {
+    branch.upstream.is_some() || branch.unmapped.is_some()
 }
 
 /// 签出分支 `branch` 得到的本地分支名：远程分支去掉远程名（`origin/dev` → `dev`）。
@@ -594,7 +600,7 @@ impl App {
         self.git
             .branches
             .iter()
-            .any(|b| b.current && (b.upstream.is_some() || b.unmapped))
+            .any(|b| b.current && (b.upstream.is_some() || b.unmapped.is_some()))
     }
 
     /// 在指定仓库根目录 `root` 执行同步操作（拉取、获取、推送）。
