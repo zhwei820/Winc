@@ -234,6 +234,15 @@ impl Plugin {
         for issue in unknown_keys(root, keys::ROOT_FIELDS) {
             report.top(issue, false);
         }
+        if let Some(version) = root.get("manifestVersion")
+            && version.as_number() != Some(1.0)
+        {
+            return Err(fatal(
+                Issue::from(Reason::NotOneOf(version.compact(), &["1"])).at("manifestVersion"),
+            ));
+        }
+        issue::optional_choice(root, "type", &["declarative"]).map_err(fatal)?;
+        issue::optional_text(root, "license").map_err(fatal)?;
         let id = text_field(root, "id").map_err(fatal)?;
         if !valid_id(&id) {
             return Err(fatal(Issue::from(Reason::BadPluginId(id)).at("id")));
@@ -655,7 +664,7 @@ pub fn relative_path(text: &str) -> Option<&Path> {
 }
 
 /// 校验插件版本：语义化版本 `主.次.修订`，可带预发布与构建标识。
-pub(crate) fn valid_version(version: &str) -> bool {
+pub fn valid_version(version: &str) -> bool {
     let identifier = |part: &str| {
         !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
     };
@@ -828,7 +837,7 @@ fn file_types(item: &Json, language: String, notes: &mut Vec<Issue>) -> Result<F
     check_extensions(&extensions).map_err(|issue| issue.at("extensions"))?;
     let file_names = strings(item, "fileNames")?;
     check_file_names(&file_names).map_err(|issue| issue.at("fileNames"))?;
-    let editor = match item.get("editor") {
+    let mut editor = match item.get("editor") {
         Some(value) => {
             let mut found = Vec::new();
             let editor = EditorDefaults::parse(value, &mut found);
@@ -837,6 +846,11 @@ fn file_types(item: &Json, language: String, notes: &mut Vec<Issue>) -> Result<F
         }
         None => EditorDefaults::default(),
     };
+    if let Some(value) = item.get("folding") {
+        let mut found = Vec::new();
+        editor.parse_folding(value, &mut found);
+        notes.extend(found.into_iter().map(|issue| issue.at("folding")));
+    }
     Ok(FileTypes {
         language,
         extensions,

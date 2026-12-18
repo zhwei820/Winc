@@ -15,9 +15,10 @@ use winc_core::text::{self, MAX_LINE_CHARS};
 use winc_core::wrap::Breaks;
 use winc_syntax::{Highlighter, Language};
 
-use crate::document::rope_starts_quoted;
+use crate::document::starts_quoted;
 use crate::editing::folding::line_breaks;
 use crate::editing::scopes::{self, FoldRange, Scope, ScopeMemo};
+pub use crate::git::{BlameSource, BlameVersion};
 
 mod layout;
 
@@ -37,18 +38,6 @@ const INLINE_LIMIT: usize = 200;
 ///
 /// 依据实测：整篇断行约每 20 万行耗时 115 ms，每次编辑都要重新断行，行数更多时输入出现明显延迟。
 pub const WRAP_LINES: usize = 200_000;
-
-/// 差异一侧的逐行追溯取自哪里：仓库 `root` 里的文件 `path`，在提交 `rev` 中的版本；`rev` 为
-/// `None` 时是该侧的文字（工作区中的内容），改过还没提交的行算「未提交」。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BlameSource {
-    /// 仓库的根目录。
-    pub root: PathBuf,
-    /// 文件的路径（在该版本中的路径，改名前后可能不同）。
-    pub path: PathBuf,
-    /// 提交号；`None` 是该侧的文字。
-    pub rev: Option<String>,
-}
 
 /// 差异的一侧。
 #[derive(Debug)]
@@ -127,7 +116,7 @@ impl DiffSide {
         let settled = (self.highlighter).prepare(&self.text, last);
         let language = self.highlighter.language();
         let (text, highlighter) = (&self.text, &mut self.highlighter);
-        let mut quoted = |line| rope_starts_quoted(highlighter, text, line);
+        let mut quoted = |line| starts_quoted(highlighter, text, line);
         let memo = self.sticky_memo.records(self.revision, tab_width);
         let found = scopes::sticky(
             text,
@@ -149,7 +138,7 @@ impl DiffSide {
     pub fn scope_depth(&mut self, line: usize, tab_width: usize) -> usize {
         let language = self.highlighter.language();
         let (text, highlighter) = (&self.text, &mut self.highlighter);
-        let mut quoted = |line| rope_starts_quoted(highlighter, text, line);
+        let mut quoted = |line| starts_quoted(highlighter, text, line);
         let memo = self.sticky_memo.get(self.revision, tab_width);
         scopes::depth(text, language, line, tab_width, &mut quoted, memo)
     }

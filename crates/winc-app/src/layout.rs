@@ -410,6 +410,11 @@ pub fn scrollbar_thumb(track: Rect, scroll: f32, content: f32) -> Option<Rect> {
 /// 也不超出滚动条的可点击区域（[`SCROLLBAR_HIT`]）。
 pub const GIT_LANE: (f32, f32) = (11.0, 3.0);
 
+/// 差异视图概览标尺中旧行（左）和新行（右）两列标记的参数，含义同 [`GIT_LANE`]。
+///
+/// 两列并排占满滑块左侧到可点击区域左缘（[`SCROLLBAR_HIT`]）的空间，与滑块仍相隔 1 逻辑像素。
+pub const DIFF_LANES: [(f32, f32); 2] = [(12.0, 2.0), (10.0, 2.0)];
+
 /// 概览标尺中诊断、查找结果、选中文字出现位置与书签一列标记的参数（离轨道右边的距离，宽度），
 /// 逻辑像素。
 ///
@@ -518,6 +523,32 @@ impl Ruler {
             flush(frame, done);
         }
     }
+}
+
+/// 自绘窗口的四边和四角。应用光标和系统命中测试共用同一组边界。
+pub(crate) fn resize_direction(
+    window: Rect,
+    edge: f32,
+    x: f32,
+    y: f32,
+) -> Option<winit::window::ResizeDirection> {
+    use winit::window::ResizeDirection::*;
+    if edge <= 0.0 || !window.contains(x, y) {
+        return None;
+    }
+    let (left, right) = (x < window.x + edge, x >= window.right() - edge);
+    let (top, bottom) = (y < window.y + edge, y >= window.bottom() - edge);
+    Some(match (top, bottom, left, right) {
+        (true, _, true, _) => NorthWest,
+        (true, _, _, true) => NorthEast,
+        (_, true, true, _) => SouthWest,
+        (_, true, _, true) => SouthEast,
+        (true, ..) => North,
+        (_, true, ..) => South,
+        (_, _, true, _) => West,
+        (_, _, _, true) => East,
+        _ => return None,
+    })
 }
 
 /// 是否位于某个控件所在的列：横坐标 `x` 落在 `controls` 中某个控件向两侧各扩 `gap` 后的

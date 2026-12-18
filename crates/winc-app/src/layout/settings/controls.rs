@@ -111,6 +111,7 @@ impl Setting {
             | Setting::FontWeight
             | Setting::BackgroundOpacity
             | Setting::TerminalSize
+            | Setting::TerminalLineHeight
             | Setting::TerminalFontWeight
             | Setting::MarkdownSize
             | Setting::TabWidth
@@ -172,6 +173,7 @@ impl Setting {
             | Setting::SolPrice
             | Setting::FullTabNames
             | Setting::CloseTabOnDoubleClick
+            | Setting::RenameOnTabClick
             | Setting::NewFileOnDoubleClick
             | Setting::RestoreWindow
             | Setting::OpenFilesInNewWindow
@@ -342,7 +344,7 @@ impl Setting {
             | Setting::CommunityRefresh
             | Setting::CommunityRetry
             | Setting::PluginUpdateAll
-            | Setting::PluginStarter(_)
+            | Setting::PluginStarter
             | Setting::PluginRun(..)
             | Setting::PluginLog(_)
             | Setting::CommunityPlugin(_) => SettingControl::Button,
@@ -446,16 +448,6 @@ impl ActionButton {
             .max(SETTINGS_LINK_MIN_W)
             .min(group_w)
     }
-}
-
-/// 返回社区插件详情操作栏中主按钮右侧的「⋯」菜单按钮位置。
-pub(crate) fn plugin_menu_rect(control: Rect) -> Rect {
-    Rect::new(
-        control.right() + 6.0,
-        control.y + (control.h - SETTINGS_CONTROL_H) / 2.0,
-        SETTINGS_CONTROL_H,
-        SETTINGS_CONTROL_H,
-    )
 }
 
 /// 返回字体输入框 `control` 右端下拉按钮的位置。
