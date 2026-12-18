@@ -37,6 +37,9 @@ impl App {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clear();
+            (self.git.summary_heads.lock())
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
             self.git.kept.clear();
         }
         self.git_discover();
@@ -202,6 +205,19 @@ impl App {
     pub(super) fn git_root_stale(&self) -> bool {
         (self.git.root.as_deref())
             .is_none_or(|root| !winc_backend::is_remote(root) && !git::is_repository(root))
+    }
+
+    /// 列表中当前仓库以外的本机仓库是否有被 `changes` 删掉的：某个 `.git` 消失或要重新扫描时查
+    /// 全部，否则只查变化路径本身或其下的仓库（移到废纸篓只报告被移走的目录，不报告其中的 `.git`）。
+    pub(super) fn git_listed_repository_gone(&self, changes: &winc_editor::Changes) -> bool {
+        let all = changes.rescan || changes.repository;
+        let candidates: Vec<&Path> = (self.git.repositories.iter())
+            .filter(|repo| self.git.root.as_ref() != Some(*repo))
+            .filter(|repo| !winc_backend::is_remote(repo))
+            .filter(|repo| all || changes.paths.iter().any(|p| repo.starts_with(p)))
+            .map(PathBuf::as_path)
+            .collect();
+        !candidates.is_empty() && git::are_repositories(&candidates).contains(&false)
     }
 
     /// 切换到第 `index` 个仓库。
@@ -390,7 +406,10 @@ impl App {
             if self.panels.sidebar.view == SidebarView::Commit {
                 self.set_sidebar_view(SidebarView::Files);
             }
-            if matches!(self.focus, Focus::CommitMessage | Focus::CommitList) {
+            if matches!(
+                self.focus,
+                Focus::CommitMessage | Focus::CommitList | Focus::CommitFilter
+            ) {
                 let focus = if self.editor.active.is_some() {
                     Focus::Editor
                 } else {

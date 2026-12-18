@@ -72,6 +72,7 @@ impl App {
             status_height,
             self.left_end(),
         );
+        self.layout.app_menu = self.app_menu_button();
         // 缩略图的行高取整到物理像素，行与行之间不出现半个像素的接缝；至少两个物理像素，微缩
         // 字形才有笔画可见。
         self.layout.minimap_row_height = (MINIMAP_ROW * scale).floor().max(2.0) / scale;

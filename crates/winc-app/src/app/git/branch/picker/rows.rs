@@ -57,6 +57,7 @@ pub(super) fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -
         .map(|(i, b)| (i, b.name.as_str()))
         .collect();
     let remote_favs: Vec<(usize, &str)> = strip_single_remote(all_remotes)
+        .0
         .into_iter()
         .filter(|&(i, _)| {
             let b = &branches[i];
@@ -147,12 +148,14 @@ pub(super) fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -
         });
         if open {
             // 和本地分支同一层：这一行只是分组标题，名字的列上下对齐。
-            let mut remote = strip_single_remote(remote);
+            // 目录路径仍带远程名（`origin/feature`），只有显示的名字去掉它。
+            let (mut remote, prefix) = strip_single_remote(remote);
             push_favorites(&mut remote, true, &mut rows);
-            tree(true).push(remote, "", 0, &mut rows);
+            tree(true).push(remote, &prefix, 0, &mut rows);
         }
     }
-    // 标签一组平时收起：标签可以很多，展开或搜索时才列出。
+    // 标签一组平时收起：标签可以很多，展开或搜索时才列出；不搜索时只列最近的
+    // [`RECENT_TAGS`] 个（计数仍是全部），更早的搜索名字可以找到。
     let tags: Vec<usize> = (list.tags.iter().enumerate())
         .filter(|(_, tag)| !searching || rate(query, tag).is_some_and(|s| s < SCATTERED))
         .map(|(index, _)| index)
@@ -164,7 +167,8 @@ pub(super) fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -
             open,
         });
         if open {
-            rows.extend(tags.into_iter().map(BranchRow::Tag));
+            let shown = if searching { tags.len() } else { RECENT_TAGS };
+            rows.extend(tags.into_iter().take(shown).map(BranchRow::Tag));
         }
     }
     let name = list.text.trim();
@@ -177,8 +181,9 @@ pub(super) fn branch_rows_for_base(list: &BranchList<'_>, base: Option<usize>) -
     rows
 }
 
-/// 只有一个远程时去掉分支名里的远程名：少一层没有信息量的目录。
-fn strip_single_remote(items: Vec<(usize, &str)>) -> Vec<(usize, &str)> {
+/// 只有一个远程时去掉分支名里的远程名：少一层没有信息量的目录。连同去掉的前缀（`origin/`）
+/// 一起返回，没去掉时为空。
+fn strip_single_remote(items: Vec<(usize, &str)>) -> (Vec<(usize, &str)>, String) {
     let first = items
         .first()
         .and_then(|(_, n)| n.split_once('/'))
@@ -186,13 +191,14 @@ fn strip_single_remote(items: Vec<(usize, &str)>) -> Vec<(usize, &str)> {
     let single = first.is_some_and(|remote| {
         (items.iter()).all(|(_, n)| n.split_once('/').is_some_and(|(r, _)| r == remote))
     });
-    if !single {
-        return items;
-    }
-    items
-        .into_iter()
+    let Some(remote) = first.filter(|_| single) else {
+        return (items, String::new());
+    };
+    let prefix = format!("{remote}/");
+    let items = (items.into_iter())
         .map(|(i, name)| (i, name.split_once('/').map_or(name, |(_, n)| n)))
-        .collect()
+        .collect();
+    (items, prefix)
 }
 
 /// 「最近使用」里的本地分支：默认分支（`main`，没有时 `master`）排最前，之后是最近切换到过的；
