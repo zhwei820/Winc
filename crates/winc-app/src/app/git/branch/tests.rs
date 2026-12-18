@@ -103,7 +103,7 @@ fn split_upstream_picks_the_longest_remote_prefix() {
 
 /// 提交视图分支一组的菜单只列切换、在新工作树中签出、拉取、获取、删除、网页和复制名字，按这个
 /// 顺序分组；当前分支没有切换、新工作树和删除，远程分支没有拉取但能获取、切换、签出到新工作树，
-/// 没有上游的本地分支不能拉取、获取。
+/// 没有上游的本地分支不能拉取、获取；配了上游但获取规则不含它的可以。
 #[test]
 fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     let ops = |b: Branch, web: bool| -> Vec<Option<(BranchOp, bool)>> {
@@ -157,6 +157,22 @@ fn the_sidebar_menu_lists_only_the_sidebar_ops() {
     assert_eq!(
         ops(branch("local", false, false, None), false)[3..5],
         [Some((Pull, false)), Some((Fetch, false))]
+    );
+    // 获取规则不含上游（单分支克隆）：按配置拉取、获取，也有网页。
+    let unmapped = Branch {
+        unmapped: Some("origin/task/x".into()),
+        ..branch("task/x", false, true, None)
+    };
+    assert_eq!(
+        ops(unmapped, true),
+        [
+            Some((Pull, true)),
+            Some((Fetch, true)),
+            None,
+            Some((OpenInBrowser, true)),
+            None,
+            Some((CopyName, true))
+        ]
     );
 }
 
