@@ -281,3 +281,57 @@ fn files_on_a_remote_host_are_listed_by_one_command_there() {
     }
     winc_backend::remote::disconnect(&target);
 }
+
+#[test]
+fn quick_open_lists_matching_folders_among_files() {
+    let root = crate::test_util::scratch("index-folders");
+    for path in [
+        "src/editing/scopes/imports.rs",
+        "src/editing/scopes/brackets.rs",
+        "src/editing/search.rs",
+        "docs/readme.md",
+    ] {
+        write(&root, path);
+    }
+    std::fs::create_dir_all(root.join("src/empty_scope")).unwrap();
+    let mut index = FileIndex::collect_now(&root);
+    let paths = |index: &FileIndex, hits: &[usize]| -> Vec<(String, bool)> {
+        (hits.iter())
+            .map(|&i| (index.file(i).unwrap().path.to_owned(), index.is_dir(i)))
+            .collect()
+    };
+
+    // 名字命中的文件夹排在它下面的文件前面，空目录也能找到。
+    let hits = index.search_with_opened("scopes", std::iter::empty());
+    let found = paths(&index, &hits);
+    assert_eq!(found[0], ("src/editing/scopes".to_owned(), true));
+    assert!(found.contains(&("src/editing/scopes/imports.rs".to_owned(), false)));
+    let hits = index.search_with_opened("empty", std::iter::empty());
+    assert_eq!(
+        paths(&index, &hits)[0],
+        ("src/empty_scope".to_owned(), true)
+    );
+    let dir = hits[0];
+    assert_eq!(index.absolute(dir), Some(root.join("src/empty_scope")));
+    assert!(!index.matched("empty", dir).is_empty());
+
+    // 空查询只列文件；其他调用方（`search`）不列文件夹。
+    let hits = index.search_with_opened("", std::iter::empty());
+    assert!(hits.iter().all(|&i| !index.is_dir(i)));
+    let hits = index.search("scopes");
+    assert!(hits.iter().all(|&i| !index.is_dir(i)));
+    assert!(!hits.is_empty());
+}
+
+#[test]
+fn quick_open_lists_at_most_a_few_folders() {
+    let root = crate::test_util::scratch("index-folder-cap");
+    for k in 0..MAX_DIR_RESULTS + 10 {
+        write(&root, &format!("mods/m{k}/lib.rs"));
+    }
+    let mut index = FileIndex::collect_now(&root);
+    let hits = index.search_with_opened("m", std::iter::empty());
+    let dirs = hits.iter().filter(|&&i| index.is_dir(i)).count();
+    assert_eq!(dirs, MAX_DIR_RESULTS);
+    assert_eq!(hits.len() - dirs, MAX_DIR_RESULTS + 10);
+}

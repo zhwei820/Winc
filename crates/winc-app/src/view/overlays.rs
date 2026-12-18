@@ -407,7 +407,12 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
         };
 
         let cy = icon_center_y(app, row, app.fonts.ui);
-        draw_file_icon(frame, p, (row.x + PICKER_ICON_X, cy), name, clip);
+        if app.overlays.picker.index.is_dir(index) {
+            let at = (row.x + PICKER_ICON_X, (cy - 6.0).round());
+            icons::folder(frame, at, false, p.folder, clip);
+        } else {
+            draw_file_icon(frame, p, (row.x + PICKER_ICON_X, cy), name, clip);
+        }
 
         // 查询命中的字用强调色标出，文件名和目录名分别标注。
         let matched = app.picker_matched(i);
@@ -417,7 +422,11 @@ fn draw_picker_card(app: &mut App, frame: &mut Frame<'_>) {
             .filter_map(|&c| c.checked_sub(dir_len))
             .collect();
         let at = (row.x + PICKER_TEXT_X, row);
-        let x = marked_label(frame, app, app.fonts.ui, at, name, &in_name, p.text, clip);
+        let name: Cow<str> = match app.overlays.picker.index.is_dir(index) {
+            true => Cow::Owned(format!("{name}/")),
+            false => Cow::Borrowed(name),
+        };
+        let x = marked_label(frame, app, app.fonts.ui, at, &name, &in_name, p.text, clip);
 
         // 在「最近打开」分组的第一行右侧显示「最近打开」标注。
         let mut right = row.right() - 12.0;

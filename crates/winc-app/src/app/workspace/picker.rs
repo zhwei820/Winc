@@ -744,15 +744,11 @@ impl App {
             let scroll = self.overlays.picker.scroll;
             self.picker_refresh();
 
-            let at = selected
-                .and_then(|path| self.overlays.picker.index.position_of(&path))
-                .and_then(|position| {
-                    self.overlays
-                        .picker
-                        .hits
-                        .iter()
-                        .position(|&i| i == position)
-                });
+            // 按路径找回：选中的可能是文件夹，它没有文件表下标。
+            let picker = &self.overlays.picker;
+            let at = selected.and_then(|path| {
+                (picker.hits.iter()).position(|&i| picker.index.absolute(i).as_ref() == Some(&path))
+            });
             if let Some(at) = at {
                 self.overlays.picker.selected = at;
                 self.overlays.picker.scroll = scroll;
@@ -873,13 +869,15 @@ impl App {
             self.symbols_accept();
             return;
         }
-        let goto = self.overlays.picker.goto.take();
-        let path = self
-            .overlays
-            .picker
-            .hits
+        let chosen = (self.overlays.picker.hits)
             .get(self.overlays.picker.selected)
-            .and_then(|&index| self.overlays.picker.index.absolute(index));
+            .copied();
+        if let Some(index) = chosen.filter(|&i| self.overlays.picker.index.is_dir(i)) {
+            self.picker_reveal_folder(index);
+            return;
+        }
+        let goto = self.overlays.picker.goto.take();
+        let path = chosen.and_then(|index| self.overlays.picker.index.absolute(index));
 
         match (path, goto) {
             (Some(path), goto) => {
@@ -901,6 +899,19 @@ impl App {
             (None, _) => return,
         }
 
+        self.request_redraw();
+    }
+
+    /// 选中的是文件夹：关掉面板，在文件树里展开并选中它，焦点交给文件树。
+    fn picker_reveal_folder(&mut self, index: usize) {
+        let Some(path) = self.overlays.picker.index.absolute(index) else {
+            return;
+        };
+        self.overlays.picker.goto = None;
+        self.close_picker();
+        // 先切到文件树再定位：切换时会按设置定位当前文件，后定位的为准。
+        self.show_files();
+        self.reveal_path(&path);
         self.request_redraw();
     }
 

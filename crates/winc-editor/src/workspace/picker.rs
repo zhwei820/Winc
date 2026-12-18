@@ -29,6 +29,14 @@ use crate::workspace::watch::Changes;
 pub const MAX_FILES: usize = 200_000;
 /// 结果列表显示的最大条数（条）。
 pub const MAX_RESULTS: usize = 200;
+/// 快速打开一次查询最多列出的文件夹数（个，取自调参）。
+///
+/// 查询命中某个文件夹时，它的上级目录多半也命中；不设上限，结果会被一串目录挤满。
+const MAX_DIR_RESULTS: usize = 20;
+/// 快速打开结果下标中表示文件夹的标记位：置位时其余各位是 `Files::dirs` 中的下标。
+///
+/// 取最高位，文件表、历史文件的下标都碰不到它。
+const DIR_BIT: usize = 1 << (usize::BITS - 1);
 /// 单个查询词的最大长度（字符，取自调参）；超过时截去多余的部分，正常输入不会达到。
 const MAX_QUERY_CHARS: usize = 128;
 /// 后台忙碌时最多暂存的变化路径数（个），与目录监视一批变化的上限（`watch::MAX_PATHS`）相同。
@@ -174,6 +182,19 @@ impl DirSet {
 
     fn iter(&self) -> impl Iterator<Item = &str> {
         self.0.iter()
+    }
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// 第 `index` 个目录，名字是最后一段。
+    fn get(&self, index: usize) -> Option<IndexedFile<'_>> {
+        let path = (index < self.0.len()).then(|| self.0.get(index))?;
+        Some(IndexedFile {
+            path,
+            name: path.rsplit('/').next()?,
+        })
     }
 }
 
@@ -537,17 +558,25 @@ impl FileIndex {
     pub fn search(&mut self, query: &str) -> Vec<usize> {
         // 结果里没有访问过的文件，下标、文件数也不再算上一次快速打开列入的那些。
         self.opened.clear();
-        self.search_files(query, self.len())
+        self.search_files(query, self.len(), false)
     }
 
     /// 快速打开也匹配当前窗口访问过的工作区文件。只合并路径，不遍历被忽略的目录。
+    ///
+    /// 查询不为空时，名字或路径匹配的文件夹（至多 [`MAX_DIR_RESULTS`] 个）与文件按同样的打分
+    /// 混排，用 [`Self::is_dir`] 区分。
     pub fn search_with_opened<'a>(
         &mut self,
         query: &str,
         opened: impl Iterator<Item = &'a Path>,
     ) -> Vec<usize> {
         self.keep_opened(opened);
-        self.search_files(query, self.quick_open_len())
+        self.search_files(query, self.quick_open_len(), true)
+    }
+
+    /// 快速打开结果下标 `index` 是否是文件夹。
+    pub fn is_dir(&self, index: usize) -> bool {
+        index & DIR_BIT != 0
     }
 
     /// 只在 `paths`（绝对路径）中查找，返回文件表下标：工作区外的路径不列出，文件表中没有的
@@ -602,7 +631,7 @@ impl FileIndex {
         self.len() + self.opened.len()
     }
 
-    fn search_files(&mut self, query: &str, count: usize) -> Vec<usize> {
+    fn search_files(&mut self, query: &str, count: usize, dirs: bool) -> Vec<usize> {
         let query = normalize(query);
 
         if query.is_empty() {
@@ -629,26 +658,26 @@ impl FileIndex {
         }
         self.narrowing = Narrowing {
             hits,
-            needle,
+            needle: needle.clone(),
             total: scored.len(),
         };
 
-        // 分数高的在前；同分时路径短的在前，仍相同时按路径字典序，使结果稳定。
-        let path = |i: u32| self.file(i as usize).map_or("", |f| f.path);
-        let order = |a: &(u32, u32), b: &(u32, u32)| {
-            b.0.cmp(&a.0)
-                .then_with(|| path(a.1).len().cmp(&path(b.1).len()))
-                .then_with(|| path(a.1).cmp(path(b.1)))
-        };
-
-        // 只需前 `MAX_RESULTS` 条：先用 O(n) 的选择算法选出，再只排这一小段。短查询（例如一个字母）
-        // 在大项目里几乎每条路径都命中，全排序的耗时随文件数增长，会使每次按键都有可感知的延迟。
-        if scored.len() > MAX_RESULTS {
-            scored.select_nth_unstable_by(MAX_RESULTS - 1, order);
-            scored.truncate(MAX_RESULTS);
+        let mut scored: Vec<(u32, usize)> = top(
+            scored.into_iter().map(|(s, i)| (s, i as usize)),
+            MAX_RESULTS,
+            |i| self.file(i),
+        );
+        if dirs {
+            // 目录数只有文件的几分之一，每次都整个重新打分，不走缩小范围的缓存。
+            let found = (0..self.files.dirs.len()).filter_map(|k| {
+                let dir = self.files.dirs.get(k)?;
+                Some((score(&needle, dir, &mut scratch)?, k | DIR_BIT))
+            });
+            let found: Vec<(u32, usize)> = found.collect();
+            scored.extend(top(found.into_iter(), MAX_DIR_RESULTS, |i| self.file(i)));
+            scored = top(scored.into_iter(), MAX_RESULTS, |i| self.file(i));
         }
-        scored.sort_by(order);
-        scored.into_iter().map(|(_, i)| i as usize).collect()
+        scored.into_iter().map(|(_, i)| i).collect()
     }
 
     /// 返回查询 `query` 在第 `index` 个文件的路径里命中的字符下标（对齐方式与打分时相同），
@@ -726,8 +755,12 @@ impl FileIndex {
         })
     }
 
-    /// 按查询结果的下标取文件；索引外的历史文件排在工作区文件表之后。
+    /// 按查询结果的下标取文件；索引外的历史文件排在工作区文件表之后。文件夹（[`Self::is_dir`]）
+    /// 也从这里取，名字是最后一段。
     pub fn file(&self, index: usize) -> Option<IndexedFile<'_>> {
+        if self.is_dir(index) {
+            return self.files.dirs.get(index & !DIR_BIT);
+        }
         if index < self.len() {
             return self.files.get(index);
         }
@@ -761,6 +794,31 @@ impl FileIndex {
         };
         (self.extra.iter().find_map(inside)).unwrap_or_else(|| absolute_in(root, path))
     }
+}
+
+/// 按分数从 `scored`（`(分数, 结果下标)`）中取前 `limit` 条并排好：分数高的在前；同分时路径短的
+/// 在前，仍相同时按路径字典序，使结果稳定。`entry` 按结果下标取路径。
+///
+/// 先用 O(n) 的选择算法选出，再只排这一小段。短查询（例如一个字母）在大项目里几乎每条路径都命中，
+/// 全排序的耗时随文件数增长，会使每次按键都有可感知的延迟。
+fn top<'a>(
+    scored: impl Iterator<Item = (u32, usize)>,
+    limit: usize,
+    entry: impl Fn(usize) -> Option<IndexedFile<'a>>,
+) -> Vec<(u32, usize)> {
+    let path = |i: usize| entry(i).map_or("", |f| f.path);
+    let order = |a: &(u32, usize), b: &(u32, usize)| {
+        b.0.cmp(&a.0)
+            .then_with(|| path(a.1).len().cmp(&path(b.1).len()))
+            .then_with(|| path(a.1).cmp(path(b.1)))
+    };
+    let mut scored: Vec<(u32, usize)> = scored.collect();
+    if scored.len() > limit {
+        scored.select_nth_unstable_by(limit - 1, order);
+        scored.truncate(limit);
+    }
+    scored.sort_by(order);
+    scored
 }
 
 /// 返回 `path` 在目录 `dir` 下的相对路径（以 `/` 分隔）；不在其下、就是它自己或含非 UTF-8 的
