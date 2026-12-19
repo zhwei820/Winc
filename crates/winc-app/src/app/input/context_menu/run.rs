@@ -671,6 +671,8 @@ impl App {
             MenuTarget::BranchFolder(remote, folder) => {
                 if command == MenuCommand::GitDeleteBranchFolder {
                     self.confirm_delete_branch_folder(remote, folder);
+                } else if let MenuCommand::GitRemote(..) = command {
+                    self.run_branch_command(command);
                 }
             }
             MenuTarget::TagOps(_) => {

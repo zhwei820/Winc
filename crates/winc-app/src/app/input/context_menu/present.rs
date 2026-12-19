@@ -1178,9 +1178,21 @@ impl App {
                 crate::app::git::branch::tag_ops(*index, busy, self.web_repo(None).is_some())
             }
             MenuTarget::BranchFolder(remote, folder) => {
-                let enabled = self.git.branch.running.is_none()
-                    && !self.folder_branches(*remote, folder).is_empty();
-                vec![MenuEntry::Item(MenuCommand::GitDeleteBranchFolder, enabled)]
+                use crate::app::git::branch::{RemoteOp, remote_op_enabled};
+                let busy = self.git.branch.running.is_some();
+                let enabled = !busy && !self.folder_branches(*remote, folder).is_empty();
+                let mut entries = Vec::new();
+                // 远程仓库本身那一层（`origin`）：可以设为默认推送远程。
+                let list = &self.git.remote_list;
+                if *remote && let Some(i) = list.iter().position(|r| r.name == *folder) {
+                    let op = RemoteOp::SetDefault;
+                    let push_default = self.git.push_default.as_deref();
+                    let usable = remote_op_enabled(op, &list[i], push_default, busy);
+                    entries.push(MenuEntry::Item(MenuCommand::GitRemote(op, i), usable));
+                    entries.push(MenuEntry::Separator);
+                }
+                entries.push(MenuEntry::Item(MenuCommand::GitDeleteBranchFolder, enabled));
+                entries
             }
         };
 

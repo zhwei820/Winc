@@ -52,6 +52,7 @@ impl App {
         let busy = self.git.branch.running.is_some();
         let mut entries = branch_menu(
             &self.git.remote_list,
+            self.git.push_default.as_deref(),
             self.git.status.as_ref().and_then(|s| s.operation),
             busy,
         );

@@ -363,6 +363,59 @@ fn deleting_a_remote_branch_folder_deletes_them_on_the_remote() {
     let _ = std::fs::remove_dir_all(&remote);
 }
 
+/// 右键远程分支里的远程仓库一层（`fork`）可以设为默认推送远程：写入 `remote.pushDefault`，
+/// 推送标签随之去它；已经是默认时这一项不能再点。
+#[test]
+fn a_remote_folder_can_be_set_as_the_default_remote() {
+    use crate::app::git::branch::RemoteOp;
+    use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
+
+    let Some((mut app, root)) = picker_repo("git-set-default-remote", false) else {
+        return;
+    };
+    let mut bare = Vec::new();
+    for name in ["origin", "fork"] {
+        let remote = root.with_extension(format!("{name}.git"));
+        let _ = std::fs::remove_dir_all(&remote);
+        git_in(
+            root.parent().unwrap(),
+            &["init", "-q", "--bare", remote.to_str().unwrap()],
+        );
+        git_in(&root, &["remote", "add", name, remote.to_str().unwrap()]);
+        git_in(&root, &["push", "-q", name, "main"]);
+        bare.push(remote);
+    }
+    app.git_refresh();
+    let fork = (app.git.remote_list.iter())
+        .position(|r| r.name == "fork")
+        .unwrap();
+    let command = MenuCommand::GitRemote(RemoteOp::SetDefault, fork);
+
+    app.open_context_menu(MenuTarget::BranchFolder(true, "fork".into()), (0.0, 0.0));
+    let entries = &app.overlays.context_menu.as_ref().unwrap().entries;
+    assert_eq!(entries[0], MenuEntry::Item(command, true));
+    app.run_menu_command(command);
+    git_wait(&mut app, |app| {
+        app.git.push_default.as_deref() == Some("fork")
+    });
+
+    let git = app.git.tool.get().unwrap();
+    assert_eq!(git.default_remote(&root).unwrap(), "fork");
+    app.open_context_menu(MenuTarget::BranchFolder(true, "fork".into()), (0.0, 0.0));
+    let entries = &app.overlays.context_menu.as_ref().unwrap().entries;
+    assert_eq!(entries[0], MenuEntry::Item(command, false));
+    // 远程里面的目录（`fork/feature`）没有这一项。
+    app.overlays.context_menu = None;
+    let target = MenuTarget::BranchFolder(true, "fork/feature".into());
+    app.open_context_menu(target, (0.0, 0.0));
+    let entries = &app.overlays.context_menu.as_ref().unwrap().entries;
+    assert!(!entries.contains(&MenuEntry::Item(command, true)));
+    let _ = std::fs::remove_dir_all(&root);
+    for remote in bare {
+        let _ = std::fs::remove_dir_all(&remote);
+    }
+}
+
 /// 提交视图最下面的分支一组：提交卡片紧跟在改动列表下面，分支一组在卡片下面占满剩下的高度；
 /// 点分支展开它的提交，点提交展开文件；收起这一组以后卡片回到视图底部。
 #[test]

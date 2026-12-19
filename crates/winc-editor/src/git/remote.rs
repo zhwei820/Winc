@@ -623,17 +623,39 @@ impl Git {
         }
     }
 
-    /// 返回推送和删除标签使用的远程仓库：优先 `origin`，否则第一个。
+    /// 返回推送和删除标签使用的远程仓库：优先 `remote.pushDefault` 指定的（须是已有的远程），
+    /// 其次 `origin`，否则第一个。
     ///
     /// # Errors
     ///
     /// 没有配置远程仓库或 `git` 运行失败时返回原因。
     pub fn default_remote(&self, root: &Path) -> Result<String, String> {
-        let remotes = self.remotes(root, &Cancel::default())?;
-        let origin = remotes.iter().find(|r| *r == "origin").or(remotes.first());
-        origin
+        let cancel = Cancel::default();
+        let remotes = self.remotes(root, &cancel)?;
+        let mut command = self.command(root);
+        command.args(["config", "--get", "remote.pushDefault"]);
+        // 没有设置时 `git` 以 1 退出。
+        let configured = self.run(&mut command, STATUS_TIMEOUT, &cancel).ok();
+        let configured = configured.map(|out| String::from_utf8_lossy(&out).trim().to_owned());
+        let chosen = (configured.and_then(|name| remotes.iter().find(|r| **r == name)))
+            .or_else(|| remotes.iter().find(|r| *r == "origin"))
+            .or(remotes.first());
+        chosen
             .cloned()
             .ok_or_else(|| winc_i18n::t!("git-no-remote").to_owned())
+    }
+
+    /// 把 `name` 设为仓库的默认推送远程（`remote.pushDefault`）：发布新分支、推送标签都去它，
+    /// 上游在别的远程的分支推送时也推到它的同名分支（从一个仓库拉取、推到另一个仓库）。
+    ///
+    /// # Errors
+    ///
+    /// `name` 以 `-` 开头或 `git` 运行失败时返回原因。
+    pub fn set_default_remote(&self, root: &Path, name: &str) -> Result<String, String> {
+        if name.starts_with('-') {
+            return Err(winc_i18n::t!("git-push-no-remote").to_owned());
+        }
+        self.operate(root, &["config", "remote.pushDefault", name])
     }
 }
 

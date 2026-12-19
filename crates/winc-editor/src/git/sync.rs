@@ -16,6 +16,8 @@ pub struct SyncSettings {
     pub remote_list: Vec<Remote>,
     /// 发布新分支时优先使用的远程。
     pub publish_remote: Option<String>,
+    /// 仓库指定的推送远程（`remote.pushDefault`），没有设置时为 `None`。
+    pub push_default: Option<String>,
     /// 推送的实际目标，分支名省略 `refs/heads/`。
     pub destination: Option<(String, String)>,
     /// 拉取当前分支时默认使用变基。
@@ -650,6 +652,7 @@ impl Git {
             remotes,
             remote_list,
             publish_remote,
+            push_default: config.push_default.map(str::to_owned),
             destination,
             pull_rebase: config.pull_rebase.unwrap_or(false),
         }

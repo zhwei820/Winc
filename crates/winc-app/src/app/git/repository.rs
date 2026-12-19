@@ -116,6 +116,17 @@ impl App {
         self.confirm_log(LogConfirmed::RemoveRemote(name));
     }
 
+    /// 把远程 `name` 设为默认推送远程，完成后刷新：发布、推送的去向随之改变。
+    pub(in crate::app) fn set_default_remote(&mut self, name: String) {
+        self.git_operate_then(
+            t!("git-op-remote-set-default", name = name.as_str()),
+            move |git, root| {
+                git.set_default_remote(root, &name)
+                    .map(|summary| (summary, Then::Refresh))
+            },
+        );
+    }
+
     /// 执行已确认的移除远程仓库。
     pub(in crate::app) fn remove_remote(&mut self, name: String) {
         self.git_operate_then(

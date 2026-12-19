@@ -183,6 +183,8 @@ impl TagOp {
 pub enum RemoteOp {
     /// 修改地址。
     Edit,
+    /// 设为默认推送远程（`remote.pushDefault`）。
+    SetDefault,
     /// 移除（先确认）。
     Remove,
 }
@@ -192,6 +194,7 @@ impl RemoteOp {
     pub fn label(self) -> &'static str {
         match self {
             RemoteOp::Edit => t!("git-remote-edit"),
+            RemoteOp::SetDefault => t!("git-remote-set-default"),
             RemoteOp::Remove => t!("git-remote-remove"),
         }
     }
@@ -321,6 +324,7 @@ impl Default for BranchState {
 /// 勾选的文件在组标题上，这里不再列出。
 pub(crate) fn branch_menu(
     remotes: &[Remote],
+    push_default: Option<&str>,
     operation: Option<Operation>,
     busy: bool,
 ) -> Vec<MenuEntry> {
@@ -338,12 +342,17 @@ pub(crate) fn branch_menu(
     }
     entries.push(MenuEntry::Item(GitStash, !busy));
     entries.push(MenuEntry::Separator);
-    // 远程仓库：每个远程一个子菜单（修改地址、移除），最后是添加。
+    // 远程仓库：每个远程一个子菜单（修改地址、设为默认、移除），最后是添加。
     let mut items: Vec<MenuEntry> = (remotes.iter().enumerate())
         .map(|(i, remote)| {
-            let ops = [RemoteOp::Edit, RemoteOp::Remove]
+            let ops = [RemoteOp::Edit, RemoteOp::SetDefault, RemoteOp::Remove]
                 .into_iter()
-                .map(|op| MenuEntry::Item(GitRemote(op, i), !busy))
+                .map(|op| {
+                    MenuEntry::Item(
+                        GitRemote(op, i),
+                        remote_op_enabled(op, remote, push_default, busy),
+                    )
+                })
                 .collect();
             MenuEntry::Submenu(remote.name.clone(), ops)
         })
@@ -354,6 +363,16 @@ pub(crate) fn branch_menu(
     items.push(MenuEntry::Item(GitAddRemote, !busy));
     entries.push(MenuEntry::Submenu(t!("git-remotes-menu").to_owned(), items));
     entries
+}
+
+/// 远程 `remote` 的操作 `op` 能不能用：已经是默认推送远程时不能再设为默认。
+pub(crate) fn remote_op_enabled(
+    op: RemoteOp,
+    remote: &Remote,
+    push_default: Option<&str>,
+    busy: bool,
+) -> bool {
+    !busy && !(op == RemoteOp::SetDefault && push_default == Some(remote.name.as_str()))
 }
 
 /// 分支选择器里第 `index` 个标签的操作菜单，和分支的菜单同样分组：签出和新建、合并到当前
@@ -658,6 +677,7 @@ impl App {
                 };
                 match op {
                     RemoteOp::Edit => self.open_remote_dialog(Some(remote)),
+                    RemoteOp::SetDefault => self.set_default_remote(remote.name),
                     RemoteOp::Remove => self.confirm_remove_remote(remote.name),
                 }
             }

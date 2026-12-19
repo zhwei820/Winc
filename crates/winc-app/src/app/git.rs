@@ -310,6 +310,8 @@ pub(crate) struct GitState {
     pub remote_list: Vec<winc_editor::git::Remote>,
     /// 发布当前分支时使用的远程，与状态一起刷新；没有远程时为 `None`。
     pub publish_remote: Option<String>,
+    /// 仓库指定的推送远程（`remote.pushDefault`），与状态一起刷新。
+    pub push_default: Option<String>,
     /// 「推送」当前分支实际推到的地方（见 `Git::sync_settings`），与状态一起刷新。菜单、提示
     /// 据此写明去向：它可能不是上游，例如配置了代码评审的引用。
     pub push_target: Option<String>,
@@ -463,6 +465,7 @@ impl Default for GitState {
             remotes: Vec::new(),
             remote_list: Vec::new(),
             publish_remote: None,
+            push_default: None,
             push_target: None,
             pushing: None,
             pull_rebase: false,
@@ -582,6 +585,7 @@ impl GitState {
         self.remotes.clear();
         self.remote_list.clear();
         self.publish_remote = None;
+        self.push_default = None;
         self.push_target = None;
         self.pull_rebase = false;
         self.stashes.clear();
@@ -899,6 +903,7 @@ impl App {
                             self.git.remotes = cfg.sync.remotes;
                             self.git.remote_list = cfg.sync.remote_list;
                             self.git.publish_remote = cfg.sync.publish_remote;
+                            self.git.push_default = cfg.sync.push_default;
                             self.git.pull_rebase = cfg.sync.pull_rebase;
                             self.git.push_target = cfg.sync.destination.map(|(remote, target)| {
                                 if target.starts_with("refs/") {
