@@ -244,6 +244,7 @@ fn a_deleted_repository_leaves_the_list() {
         paths: vec![b.clone()],
         rescan: false,
         git: false,
+        git_index_only: false,
         repository: false,
         git_config: false,
     });

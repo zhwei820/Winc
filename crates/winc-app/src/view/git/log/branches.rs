@@ -191,6 +191,7 @@ pub(in crate::view) fn draw_tree_rows(
             starred: false,
             star_hovered: false,
             color: row_color(p, false, false, over),
+            radii: row_radii(i, false, |_| false),
             clip: area,
             turned: None,
         };

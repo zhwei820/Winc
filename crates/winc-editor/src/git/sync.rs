@@ -230,13 +230,7 @@ impl Git {
     ///
     /// 没有上游、上游在本仓库（远程为 `.`），或获取失败时返回原因。
     pub fn fetch_upstream(&self, root: &Path, branch: &str) -> Result<String, String> {
-        let cancel = Cancel::default();
-        let key = |name: &str| format!("branch.{branch}.{name}");
-        let remote = self.config(root, &key("remote"), &cancel);
-        let merge = self.config(root, &key("merge"), &cancel);
-        let (Some(remote), Some(merge)) = (remote, merge) else {
-            return Err(winc_i18n::t!("git-branch-no-upstream", name = branch).to_owned());
-        };
+        let (remote, merge) = self.upstream(root, branch)?;
         if remote == "." {
             return Err(winc_i18n::t!("git-no-remote").to_owned());
         }

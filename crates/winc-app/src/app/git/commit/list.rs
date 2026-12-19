@@ -512,8 +512,8 @@ impl App {
             self.git.commit.expand_dirs_to(rel);
         }
         let commit = &mut self.git.commit;
-        if commit.selected.as_ref() != Some(&path) || commit.other_selected.is_some() {
-            commit.other_selected = None;
+        if commit.selected.as_ref() != Some(&path) || commit.selection_root.is_some() {
+            commit.selection_root = None;
             commit.cursor = None;
             commit.marked.clear();
             commit.anchor = Some(path.clone());

@@ -67,8 +67,11 @@ impl App {
         );
         let button = t!("git-branch-delete-confirm-button");
         let op = LogConfirmed::DeleteBranchFolder(folder, names, false);
+        let Some(root) = self.git.root.clone() else {
+            return;
+        };
         self.show_confirm(&message, &detail, button, move |ok| {
-            ok.then(|| UserEvent::GitLogConfirmed(op.clone()))
+            ok.then(|| UserEvent::GitLogConfirmed(root.clone(), op.clone()))
         });
     }
 
@@ -89,8 +92,11 @@ impl App {
         );
         let button = t!("git-branch-force-delete-confirm-button");
         let op = LogConfirmed::DeleteBranchFolder(folder, names, true);
+        let Some(root) = self.git.root.clone() else {
+            return;
+        };
         self.show_confirm(&message, &detail, button, move |ok| {
-            ok.then(|| UserEvent::GitLogConfirmed(op.clone()))
+            ok.then(|| UserEvent::GitLogConfirmed(root.clone(), op.clone()))
         });
     }
 
@@ -150,8 +156,11 @@ impl App {
         );
         let button = t!("git-branch-delete-confirm-button");
         let op = LogConfirmed::DeleteRemoteBranchFolder(folder, names);
+        let Some(root) = self.git.root.clone() else {
+            return;
+        };
         self.show_confirm(&message, &detail, button, move |ok| {
-            ok.then(|| UserEvent::GitLogConfirmed(op.clone()))
+            ok.then(|| UserEvent::GitLogConfirmed(root.clone(), op.clone()))
         });
     }
 
