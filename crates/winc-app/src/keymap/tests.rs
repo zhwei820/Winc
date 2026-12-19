@@ -284,3 +284,41 @@ fn narrower_scope_coexists_with_global_while_same_scope_yields() {
     );
     assert_eq!(Action::FindInFolder.unbound_scope(), When::Tree);
 }
+
+/// VS Code 中只在某个输入框或列表里生效的回车（带 `when`）不导入：否则查找框里回车同时是
+/// 「替换」，连按回车会改掉文件。带 Ctrl / Alt / ⌘ 的键、不带 `when` 的回车照常导入。
+#[test]
+fn vscode_import_skips_widget_local_keys() {
+    let dir = std::env::temp_dir().join(format!("winc-vscode-import-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("keybindings.json");
+    std::fs::write(
+        &path,
+        r#"[
+          { "key": "enter", "command": "editor.action.replaceOne",
+            "when": "editorFocus && findWidgetVisible && replaceInputFocussed" },
+          { "key": "shift+enter", "command": "editor.action.previousMatchFindAction",
+            "when": "editorFocus && findInputFocussed" },
+          { "key": "enter", "command": "list.select", "when": "listFocus && !inputFocus" },
+          { "key": "alt+cmd+n", "command": "editor.action.nextMatchFindAction",
+            "when": "editorFocus" },
+          { "key": "enter", "command": "editor.action.nextMatchFindAction" }
+        ]"#,
+    )
+    .unwrap();
+    let imported = import::read_file(&path, Os::Mac).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let written = imported.custom.to_config(Os::Mac);
+    assert!(!written.contains_key("replaceOne"));
+    assert!(!written.contains_key("findPrevious"));
+    assert!(!written.contains_key("openSelected"));
+    let next = &written["findNext"];
+    assert!(next.iter().any(|k| k == "alt+cmd+n"));
+    assert!(next.iter().any(|k| k == "enter"));
+    assert!(
+        imported
+            .skipped
+            .iter()
+            .any(|s| s.starts_with("editor.action.replaceOne"))
+    );
+}

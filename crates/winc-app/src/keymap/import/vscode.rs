@@ -58,6 +58,34 @@ pub(super) fn parse_text(text: &str, shown: &str, os: Os) -> Result<Imported, St
     }
 }
 
+/// VS Code 里带 `when` 的回车、`Esc`、`Tab`、方向键等（不带 Ctrl / Alt / ⌘）只在某个输入框或列表
+/// 里生效，如查找框中回车是下一个、替换框中回车是替换；Winc 的命令范围表达不了这种条件，导入后会
+/// 变成整个编辑区与查找条都生效（查找框里连按回车会替换掉匹配），而这些控件本身已处理这些键。
+fn widget_key((first, second): Keys) -> bool {
+    use KeyCode::*;
+    second.is_none()
+        && !first.mods.has(Mods::CTRL)
+        && !first.mods.has(Mods::ALT)
+        && !first.mods.has(Mods::META)
+        && matches!(
+            first.key,
+            Enter
+                | Escape
+                | Tab
+                | Space
+                | Backspace
+                | Delete
+                | Up
+                | Down
+                | Left
+                | Right
+                | PageUp
+                | PageDown
+                | Home
+                | End
+        )
+}
+
 /// 把 `keybindings.json` 的各项 `entries` 合入 VS Code 方案在 `os` 上的键。
 fn parse(entries: &[Json], os: Os) -> Imported {
     let table = Preset::VsCode.bindings(os);
@@ -93,6 +121,10 @@ fn parse(entries: &[Json], os: Os) -> Imported {
             }
             None => None,
         };
+        if field("when").is_some() && key.is_some_and(widget_key) {
+            record_skip(format!("{id} ({})", raw_key.unwrap_or_default()));
+            continue;
+        }
         for action in actions {
             let index = match changed.iter().position(|(a, ..)| *a == action) {
                 Some(index) => index,
