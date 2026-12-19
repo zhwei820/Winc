@@ -425,7 +425,9 @@ fn formatter() -> winc_editor::format::Formatter {
         vars.push(("PATH".into(), "/usr/bin:/bin:/usr/sbin:/sbin".into()));
         winc_editor::format::Formatter::with_vars(vars)
     } else {
-        winc_editor::format::Formatter::default()
+        let formatter = winc_editor::format::Formatter::default();
+        crate::app::plugins::use_shell_for_github(formatter.shell().clone());
+        formatter
     }
 }
 

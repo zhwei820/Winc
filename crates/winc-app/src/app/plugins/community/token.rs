@@ -6,9 +6,11 @@
 //! 进行，结果缓存到本次运行结束或令牌设置改变为止。令牌只用于仓库说明和创建 fork 的请求，不传给索引或插件。
 
 use std::io::{BufRead, Read};
-use std::process::Stdio;
-use std::sync::{Mutex, PoisonError};
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
+
+use winc_editor::shell::Shell;
 
 use super::*;
 use crate::app::plugins::secrets::{DOTS, SecretState, SecretsDone, note_secret_change};
@@ -86,6 +88,15 @@ static CACHE: Mutex<Cache> = Mutex::new(Cache {
 /// 查找令牌期间持有，同时发出的请求等待同一次查找的结果。
 static RESOLVING: Mutex<()> = Mutex::new(());
 
+/// 运行 `gh` 所用的用户 shell 环境，见 [`use_shell`]。
+static SHELL: OnceLock<Shell> = OnceLock::new();
+
+/// 之后按 `shell` 的环境找并运行 `gh`：从 Dock、Finder 启动的应用只继承系统的最小 `PATH`，
+/// 找不到 Homebrew 等装的 `gh`。只有第一次调用生效。
+pub(crate) fn use_shell(shell: Shell) {
+    let _ = SHELL.set(shell);
+}
+
 /// 返回当前的令牌，首次调用或令牌设置改变后重新查找。
 ///
 /// 可能运行 `gh` 并访问系统的凭据存储：只在后台线程调用。查找期间不持有缓存的锁，凭据线程
@@ -123,7 +134,7 @@ fn forget_cached() {
 /// 不在终端中询问，不检查新版本。没有安装、没有登录、以失败结束或超过 [`GH_TIMEOUT`] 时返回
 /// `None`，超时的进程被结束。
 fn gh_auth_token() -> Option<String> {
-    let mut command = crate::web::command("gh");
+    let mut command = gh_command()?;
     command
         .args(["auth", "token", "--hostname", "github.com"])
         .env("GH_PROMPT_DISABLED", "1")
@@ -159,6 +170,15 @@ fn gh_auth_token() -> Option<String> {
     let wait = deadline.saturating_duration_since(Instant::now());
     let output = output.recv_timeout(wait.max(GH_OUTPUT_GRACE)).ok()?.ok()?;
     status.success().then(|| String::from_utf8(output).ok())?
+}
+
+/// 运行 `gh` 的命令。设置了 [`use_shell`] 时在它的 `PATH` 中找 `gh`、在它的环境中运行，找不到
+/// 时返回 `None`；Windows 上图形程序继承的环境是完整的，仍按自身的环境运行。
+fn gh_command() -> Option<Command> {
+    match SHELL.get() {
+        Some(shell) if cfg!(unix) => Some(shell.command(&shell.find("gh")?)),
+        _ => Some(crate::web::command("gh")),
+    }
 }
 
 impl App {

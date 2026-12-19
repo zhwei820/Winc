@@ -65,7 +65,9 @@ pub(crate) use community::github::{
 pub(crate) use community::readme::MarketDoc;
 #[cfg(test)]
 pub(crate) use community::readme::parse_readme;
-pub(crate) use community::token::{Token as GithubToken, current as github_token};
+pub(crate) use community::token::{
+    Token as GithubToken, current as github_token, use_shell as use_shell_for_github,
+};
 #[cfg(test)]
 pub(crate) use community::token::{Token, resolve};
 use contributions::Contributions;
