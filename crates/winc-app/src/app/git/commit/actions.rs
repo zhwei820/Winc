@@ -148,6 +148,7 @@ impl App {
     /// 同步当前分支，之后把一并提交了的其他仓库 `others` 推送出去（见 [`push_others`]）。
     /// 需要先确认强制推送时记下 `others`，确认以后再推（见 [`App::run_git_sync`]）。
     fn run_git_sync_with(&mut self, others: Vec<PathBuf>, force: bool) {
+        self.note_push(&PushSource::Head);
         self.git.commit.force_others = others.clone();
         let rebase = self.pull_mode();
         self.git_operate_then(t!("git-op-sync").into(), move |git, root| {
@@ -188,6 +189,7 @@ impl App {
         };
         let (name, publish) = (branch.name, branch.upstream.is_none());
         if self.config.git_confirm_push == Some(false) {
+            self.note_push(&PushSource::Branch(name.clone()));
             let what = t!("git-op-push-branch", name = name.as_str());
             self.git_operate(what, move |git, root| git.push_branch(root, &name, publish));
             return;
@@ -311,6 +313,7 @@ impl App {
             self.run_push(intent);
             return;
         }
+        self.note_push(&source);
         // 推到代码评审等完整引用名（`refs/for/<分支>`）时不设上游。
         let track = matches!(intent, PushIntent::Publish(_)) && !target.starts_with("refs/");
         // 同步改了目标或要一并推送标签：仍然先拉取（与同步相同），再按对话框推送，本地落后上游
@@ -392,6 +395,7 @@ impl App {
     /// 按 `intent` 推送当前分支，之后把一并提交了的其他仓库 `others` 推送出去（见
     /// [`push_others`]）。
     fn run_push_with(&mut self, intent: PushIntent, others: Vec<PathBuf>) {
+        self.note_push(&PushSource::Head);
         match intent {
             PushIntent::Publish(remote) => {
                 self.git_operate(t!("git-op-push").into(), move |git, root| {

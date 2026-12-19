@@ -158,6 +158,18 @@ pub enum WebRev<'a> {
     Branch(&'a str),
 }
 
+impl WebRepo {
+    /// GitHub 上从 `owner` 的同名分支 `branch` 向本仓库默认分支发起拉取请求的网页。
+    pub fn compare(&self, owner: &str, branch: &str) -> String {
+        format!(
+            "{}/compare/{}:{}?expand=1",
+            self.base,
+            encode(owner),
+            encode(branch)
+        )
+    }
+}
+
 /// 把分支名、提交号写进网址的路径：保留 `/`，其余不是字母、数字和 `-._~` 的字节按百分号编码。
 fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

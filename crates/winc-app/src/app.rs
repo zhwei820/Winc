@@ -421,6 +421,8 @@ pub enum UserEvent {
     GitCommitStageAll(bool, bool),
     /// 提示框中确认发布、推送或同步当前分支；为 `true` 时勾选了「不再询问」。
     GitPushConfirmed(crate::app::git::commit::PushIntent, bool),
+    /// 确认框中确认创建 fork 并推送过去。
+    GitFork(Box<crate::app::git::fork::ForkRequest>),
     /// 推送的确认框里选了「查看提交」：打开 Git 日志。
     GitShowLog,
     /// Git 输出有了新的内容：开着的输出标签继续显示。

@@ -11,11 +11,14 @@ use super::*;
 /// 优先取 `error:`、`fatal:`、`! [rejected]`、`CONFLICT` 开头的行，没有这样的行时取第一行
 /// 非空的内容。这一行以冒号结尾时，`git` 在其后列出相关的文件（每行一个，以制表符缩进，与
 /// 语言无关）：最多 [`LISTED_FILES`] 个文件名接在冒号后面，其余写成省略号。进度改写的行只看
-/// 最后的内容（见 [`settled`]）。
+/// 最后的内容（见 [`settled`]）。GitHub 拒绝推送时取它说明原因的那一行（见 [`push_denied`]）。
 pub(super) fn failure(output: &[u8]) -> String {
     // 不支持 `WSL_UTF8` 的 `wsl.exe` 以 UTF-16 输出，去掉 NUL 后 ASCII 范围的内容仍然可读。
     let text = settled(&String::from_utf8_lossy(output).replace('\0', ""));
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    if let Some(denied) = lines.iter().find_map(|l| push_denied(l)) {
+        return denied.to_owned();
+    }
     let explains = |l: &&str| {
         let l = l.trim();
         l.starts_with("error:")
@@ -57,6 +60,20 @@ pub(super) fn failure(output: &[u8]) -> String {
     // 全角冒号后面不空格。
     let gap = if line.ends_with('：') { "" } else { " " };
     format!("{line}{gap}{shown}")
+}
+
+/// GitHub 拒绝推送时服务器给出的一行：「Permission to <owner>/<repo>.git denied to <user>.」，
+/// 去掉 `remote:`（HTTPS）或 `ERROR:`（SSH）前缀。
+///
+/// 只有它写明了没有写权限和是哪个仓库；其后的 `fatal:` 一行在 SSH 时只说读不到远程仓库。
+fn push_denied(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let line = (line
+        .strip_prefix("remote:")
+        .or_else(|| line.strip_prefix("ERROR:")))
+    .unwrap_or(line)
+    .trim();
+    (line.starts_with("Permission to ") && line.contains(" denied")).then_some(line)
 }
 
 /// [`failure`] 的说明中最多列出的文件数（个）。
@@ -711,4 +728,29 @@ fn bytes_to_path(bytes: &[u8]) -> PathBuf {
 #[cfg(not(unix))]
 fn bytes_to_path(bytes: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(bytes).replace('/', "\\"))
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::failure;
+
+    #[test]
+    fn github_push_denial_names_the_repository() {
+        let ssh = b"ERROR: Permission to o/r.git denied to me.\n\
+fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\n";
+        assert_eq!(failure(ssh), "Permission to o/r.git denied to me.");
+        let https = b"remote: Permission to o/r.git denied to me.\n\
+fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403\n";
+        assert_eq!(failure(https), "Permission to o/r.git denied to me.");
+    }
+
+    #[test]
+    fn other_failures_keep_the_fatal_line() {
+        let text = b"remote: Write access to repository not granted.\n\
+fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403\n";
+        assert_eq!(
+            failure(text),
+            "unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403"
+        );
+    }
 }

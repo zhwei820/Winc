@@ -774,6 +774,7 @@ impl App {
             UserEvent::GitForcePushDialog => self.submit_forced_push(),
             UserEvent::GitCommitTodo(ok) => self.todo_confirmed(ok),
             UserEvent::GitPushConfirmed(intent, never) => self.push_confirmed(intent, never),
+            UserEvent::GitFork(request) => self.run_git_fork(*request),
             UserEvent::GitShowLog => self.git_show_log(),
             UserEvent::GitOutput => self.refresh_git_output(),
             UserEvent::GitProgress => self.clone_progressed(),

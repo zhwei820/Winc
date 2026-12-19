@@ -822,7 +822,7 @@ settings-plugin-sources-title = 来源与更新
 settings-plugin-check-updates = 检查插件更新
 settings-plugin-check-updates-desc = 每天自动检查一次插件更新。
 settings-plugin-github-token = GitHub 令牌
-settings-plugin-github-token-desc = 提高读取 GitHub 仓库说明时的请求限额。令牌无需任何权限。
+settings-plugin-github-token-desc = 提高读取 GitHub 仓库说明时的请求限额，这无需任何权限；推送被拒绝后创建 fork 需要 public_repo 权限（私有仓库为 repo）。
 settings-plugin-github-token-invalid = 令牌只能包含字母、数字和 - _ . ~ + / =
 settings-plugin-update-available = 有可用更新
 settings-plugin-update = 更新

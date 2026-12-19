@@ -553,8 +553,8 @@ impl App {
         if mem::take(&mut self.git.branch.declined) {
             self.flash(t!("git-op-canceled", what = what));
         } else {
-            let action = self
-                .git_trust_action(root)
+            let action = (self.git_trust_action(root))
+                .or_else(|| self.fork_offer(root, &message))
                 .unwrap_or(NoticeAction::GitOutput);
             self.notify_with(NoticeKind::Error, message, action);
         }

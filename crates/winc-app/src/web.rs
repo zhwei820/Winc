@@ -359,8 +359,36 @@ pub(crate) fn fetch_secret(
     timeout: u64,
     limit: Option<u64>,
 ) -> Result<Vec<u8>, SecretFailure> {
+    secret_request(url, headers, secret, (timeout, limit), false)
+}
+
+/// 同 [`fetch_secret`]，但以 `POST` 发出空的 JSON 对象作为请求体。
+///
+/// # Errors
+///
+/// 同 [`fetch_secret`]。
+pub(crate) fn post_secret(
+    url: &str,
+    headers: &[&str],
+    secret: &str,
+    timeout: u64,
+    limit: Option<u64>,
+) -> Result<Vec<u8>, SecretFailure> {
+    secret_request(url, headers, secret, (timeout, limit), true)
+}
+
+fn secret_request(
+    url: &str,
+    headers: &[&str],
+    secret: &str,
+    (timeout, limit): (u64, Option<u64>),
+    post: bool,
+) -> Result<Vec<u8>, SecretFailure> {
     let mut curl = curl_request(headers, timeout, limit);
     let proxied = winc_editor::proxy::configured(&curl);
+    if post {
+        curl.args(["--request", "POST", "--data", "{}"]);
+    }
     let spawned = curl
         .args(["--max-redirs", "0", "--config", "-"])
         .arg(url)

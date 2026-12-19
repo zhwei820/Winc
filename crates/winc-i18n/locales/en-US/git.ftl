@@ -1104,3 +1104,17 @@ git-generate-prompt-failed = Cannot access the commit message prompt: { $error }
 
 git-log-repositories-all = All repositories
 git-log-repositories-count = { $count } repositories
+
+git-op-fork = forking “{ $repo }”
+git-fork-action = Fork and Push…
+git-fork-offer = You can’t push to this repository. Fork it to your GitHub account and push there instead.
+git-fork-confirm = Fork “{ $repo }” to your GitHub account?
+git-fork-confirm-detail = Creates the fork (or uses the one you already have), adds it as a remote, then pushes “{ $branch }” to it and sets it as upstream.
+git-fork-confirm-button = Fork and Push
+git-fork-no-token = No GitHub token found. Add one under Settings › Plugins › GitHub Token, or sign in with gh auth login.
+git-fork-no-curl = Creating a fork needs curl, which wasn’t found.
+git-fork-forbidden = GitHub refused to create the fork. The token may lack the public_repo (or repo) scope, or the rate limit was hit.
+git-fork-not-found = GitHub couldn’t find this repository, or the token can’t access it.
+git-fork-moved = The repository has moved or been renamed. Update the remote’s URL and try again.
+git-fork-done = Pushed to your fork (remote “{ $remote }”)
+git-fork-pull-request = Create Pull Request

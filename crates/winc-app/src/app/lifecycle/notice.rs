@@ -55,6 +55,10 @@ pub enum NoticeAction {
     FormatSettings,
     /// 「查看输出」：在只读标签中打开 Git 操作的输出。
     GitOutput,
+    /// 「创建 Fork 并推送…」：推送因没有 GitHub 仓库的写权限被拒绝，fork 到自己的账号后推送。
+    GitFork(Box<crate::app::git::fork::ForkRequest>),
+    /// 「创建 Pull Request」：在浏览器中打开从 fork 发起拉取请求的网页。
+    OpenPullRequest(String),
     /// 「信任此仓库…」：操作因这个仓库的配置不可信而被拒绝，再次询问是否信任。
     TrustGitRepository(PathBuf),
     /// 「重新连接」：重新连接远端主机并回到其上的目录。
@@ -165,6 +169,8 @@ impl NoticeAction {
             NoticeAction::SaveAsAdmin(_) => t!("workspace-save-admin"),
             NoticeAction::OpenProject(_) => t!("workspace-notice-open-project"),
             NoticeAction::TrustGitRepository(_) => t!("workspace-notice-trust-repository"),
+            NoticeAction::GitFork(_) => t!("git-fork-action"),
+            NoticeAction::OpenPullRequest(_) => t!("git-fork-pull-request"),
             NoticeAction::NewTerminal => t!("cmd-new-terminal"),
             NoticeAction::GrantPluginPermissions(_) | NoticeAction::AllowProjectPlugin(_) => {
                 t!("settings-plugin-allow")
@@ -475,7 +481,7 @@ impl App {
                 self.show_output_tab(t!("settings-keys-skipped-title"), &text);
             }
             NoticeAction::Install { tools, dir } => self.show_install_guide(&tools, &dir),
-            NoticeAction::OpenUrl(url) => {
+            NoticeAction::OpenUrl(url) | NoticeAction::OpenPullRequest(url) => {
                 if let Err(e) = crate::system::open_url(&url) {
                     let error = e.to_string();
                     self.notify(
@@ -490,6 +496,7 @@ impl App {
             }
             NoticeAction::GitOutput => self.show_git_output(),
             NoticeAction::TrustGitRepository(root) => self.review_git_trust(&root),
+            NoticeAction::GitFork(request) => self.ask_git_fork(*request),
             NoticeAction::Reconnect(folder) => {
                 self.reopen_remote(&folder);
             }

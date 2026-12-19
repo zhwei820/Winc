@@ -867,3 +867,17 @@ git-generate-prompt-failed = 無法訪問提交資訊提示詞：{ $error }
 
 git-log-repositories-all = 全部儲存庫
 git-log-repositories-count = { $count } 個儲存庫
+
+git-op-fork = 建立 fork「{ $repo }」
+git-fork-action = 建立 Fork 並推送…
+git-fork-offer = 沒有推送到這個倉庫的權限：可以 fork 到你的 GitHub 帳號後推送過去
+git-fork-confirm = 在你的 GitHub 帳號下 fork「{ $repo }」？
+git-fork-confirm-detail = 將建立 fork（已有時直接使用），新增為遠端，把「{ $branch }」推送過去並設為上游。
+git-fork-confirm-button = 建立 Fork 並推送
+git-fork-no-token = 找不到 GitHub 令牌：請在「設定 › 外掛 › GitHub 令牌」中填寫，或執行 gh auth login 登入 GitHub CLI
+git-fork-no-curl = 建立 fork 需要 curl，本機找不到
+git-fork-forbidden = GitHub 拒絕建立 fork：令牌可能缺少 public_repo（私有倉庫為 repo）權限，或請求頻率受限
+git-fork-not-found = GitHub 上找不到這個倉庫，或令牌無權存取它
+git-fork-moved = 倉庫已改名或遷移：請更新遠端的位址後重試
+git-fork-done = 已推送到 fork（遠端「{ $remote }」）
+git-fork-pull-request = 建立 Pull Request

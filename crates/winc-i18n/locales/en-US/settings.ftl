@@ -828,7 +828,7 @@ settings-plugin-sources-title = Sources and Updates
 settings-plugin-check-updates = Check for Plugin Updates
 settings-plugin-check-updates-desc = Check for plugin updates daily.
 settings-plugin-github-token = GitHub Token
-settings-plugin-github-token-desc = Raise the GitHub rate limit for repository READMEs. No token permissions are required.
+settings-plugin-github-token-desc = Raises the GitHub rate limit for repository READMEs, which needs no permissions. Forking a repository after a rejected push needs the public_repo scope (repo for private repositories).
 settings-plugin-github-token-invalid = A token can only contain letters, digits and - _ . ~ + / =
 settings-plugin-update-available = Update Available
 settings-plugin-update = Update

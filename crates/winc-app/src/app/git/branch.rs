@@ -20,6 +20,7 @@ use super::worktree::RemoveCheck;
 use crate::app::NoticeKind;
 use crate::app::animation::{Clock, TREE_ANIMATION};
 use crate::app::input::context_menu::{MenuCommand, MenuEntry};
+use crate::app::lifecycle::notice::NoticeAction;
 use crate::app::{AlertButton, App, UserEvent};
 use crate::askpass::{Listener, Question};
 
@@ -251,6 +252,9 @@ pub(super) enum Then {
     ConfirmForceDeleteFolder(String, Vec<String>, Option<String>),
     /// 重命名分支完成：把收藏记录从旧分支名迁移到新分支名。
     RenamedBranch(String, String),
+    /// 创建了 fork 并推送过去：提示推到了哪个远程，按钮打开发起拉取请求的网页；内容是远程名
+    /// 和网页地址。
+    Forked(String, String),
 }
 
 /// 一次操作的结果。
@@ -1427,7 +1431,12 @@ impl App {
             self.git.logs_outdated |= done.result.is_ok() && !read;
             // 操作由表单对话框发起时：成功则关闭对话框，失败则在对话框中显示原因。
             let error = done.result.as_ref().err().map(String::as_str);
+            let fork = error.and_then(|e| self.fork_offer(done.root.as_deref(), e));
             if self.form_operation_done(done.id, error) && error.is_some() {
+                // 对话框里写着失败的原因，fork 的按钮另用提示给出。
+                if let Some(fork) = fork {
+                    self.notify_with(NoticeKind::Warning, t!("git-fork-offer"), fork);
+                }
                 continue;
             }
             match done.result {
@@ -1444,6 +1453,14 @@ impl App {
                         self.notify(NoticeKind::Warning, warning);
                     }
                     self.confirm_force_delete_folder(folder, names);
+                }
+                Ok((_, Then::Forked(remote, compare))) => {
+                    let message = t!("git-fork-done", remote = remote);
+                    self.notify_with(
+                        NoticeKind::Done,
+                        message,
+                        NoticeAction::OpenPullRequest(compare),
+                    );
                 }
                 Ok((summary, then)) => {
                     if summary.is_empty() {

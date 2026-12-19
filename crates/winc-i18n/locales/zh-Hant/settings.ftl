@@ -816,7 +816,7 @@ settings-plugin-sources-title = 來源與更新
 settings-plugin-check-updates = 檢查外掛更新
 settings-plugin-check-updates-desc = 每天自動檢查一次外掛更新。
 settings-plugin-github-token = GitHub 令牌
-settings-plugin-github-token-desc = 提高讀取 GitHub 儲存庫說明時的請求限制。權杖無需任何權限。
+settings-plugin-github-token-desc = 提高讀取 GitHub 儲存庫說明時的請求限制，這無需任何權限；推送被拒絕後建立 fork 需要 public_repo 權限（私有儲存庫為 repo）。
 settings-plugin-github-token-invalid = 令牌只能包含字母、數字和 - _ . ~ + / =
 settings-plugin-update-available = 有可用更新
 settings-plugin-update = 更新

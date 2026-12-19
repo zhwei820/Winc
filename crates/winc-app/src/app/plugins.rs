@@ -59,9 +59,13 @@ pub(crate) use community::CommunityError;
 pub use community::CommunityOutcome;
 #[cfg(test)]
 pub(crate) use community::github::{authorization, scrub};
+pub(crate) use community::github::{
+    authorization as github_authorization, scrub as scrub_github_token,
+};
 pub(crate) use community::readme::MarketDoc;
 #[cfg(test)]
 pub(crate) use community::readme::parse_readme;
+pub(crate) use community::token::{Token as GithubToken, current as github_token};
 #[cfg(test)]
 pub(crate) use community::token::{Token, resolve};
 use contributions::Contributions;

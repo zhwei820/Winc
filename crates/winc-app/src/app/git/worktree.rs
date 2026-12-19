@@ -504,7 +504,8 @@ impl App {
             | Then::RebasePlan(_)
             | Then::History(_)
             | Then::Warn(_)
-            | Then::RenamedBranch(..) => return,
+            | Then::RenamedBranch(..)
+            | Then::Forked(..) => return,
             Then::Refresh => {}
             Then::Open(path, true) => self.open_in_new_window(&path),
             Then::Open(path, false) => return self.switch_folder(&path),

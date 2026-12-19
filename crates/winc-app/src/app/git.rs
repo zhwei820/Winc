@@ -14,6 +14,7 @@ pub(super) mod commit;
 mod diffs;
 mod discovery;
 pub(super) mod fetch;
+pub(crate) mod fork;
 pub(crate) mod form;
 mod image;
 mod line_counts;
@@ -312,6 +313,8 @@ pub(crate) struct GitState {
     /// 「推送」当前分支实际推到的地方（见 `Git::sync_settings`），与状态一起刷新。菜单、提示
     /// 据此写明去向：它可能不是上游，例如配置了代码评审的引用。
     pub push_target: Option<String>,
+    /// 最近一次发起的推送：（源，分支名），见 [`App::note_push`]。
+    pub(in crate::app) pushing: Option<(String, String)>,
     /// 拉取当前分支时是否配置为变基，与状态一起刷新；「拉取自…」的「变基」默认按它勾选。
     pub pull_rebase: bool,
     /// 储藏，最新的在前，与状态一起刷新。
@@ -461,6 +464,7 @@ impl Default for GitState {
             remote_list: Vec::new(),
             publish_remote: None,
             push_target: None,
+            pushing: None,
             pull_rebase: false,
             stashes: Vec::new(),
             recent_branches: Vec::new(),

@@ -896,3 +896,17 @@ git-generate-prompt-failed = 无法访问提交信息提示词：{ $error }
 
 git-log-repositories-all = 全部仓库
 git-log-repositories-count = { $count } 个仓库
+
+git-op-fork = 创建 fork「{ $repo }」
+git-fork-action = 创建 Fork 并推送…
+git-fork-offer = 没有推送到这个仓库的权限：可以 fork 到你的 GitHub 账号后推送过去
+git-fork-confirm = 在你的 GitHub 账号下 fork「{ $repo }」？
+git-fork-confirm-detail = 将创建 fork（已有时直接使用），添加为远程，把「{ $branch }」推送过去并设为上游。
+git-fork-confirm-button = 创建 Fork 并推送
+git-fork-no-token = 没有找到 GitHub 令牌：请在「设置 › 插件 › GitHub 令牌」中填写，或运行 gh auth login 登录 GitHub CLI
+git-fork-no-curl = 创建 fork 需要 curl，本机没有找到
+git-fork-forbidden = GitHub 拒绝创建 fork：令牌可能缺少 public_repo（私有仓库为 repo）权限，或请求频率受限
+git-fork-not-found = GitHub 上找不到这个仓库，或令牌无权访问它
+git-fork-moved = 仓库已改名或迁移：请更新远程的地址后重试
+git-fork-done = 已推送到 fork（远程「{ $remote }」）
+git-fork-pull-request = 创建 Pull Request
