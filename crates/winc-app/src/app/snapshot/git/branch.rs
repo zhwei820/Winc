@@ -404,6 +404,21 @@ fn a_remote_folder_can_be_set_as_the_default_remote() {
     app.open_context_menu(MenuTarget::BranchFolder(true, "fork".into()), (0.0, 0.0));
     let entries = &app.overlays.context_menu.as_ref().unwrap().entries;
     assert_eq!(entries[0], MenuEntry::Item(command, false));
+    // 侧栏分支一组里，`fork` 一行名字后面淡色写「默认」。
+    std::fs::write(root.join("src/main.rs"), "fn changed() {}\n").unwrap();
+    app.git_refresh();
+    let has_fork = |app: &App| {
+        (app.sidebar_branch_rows().iter())
+            .any(|r| matches!(r, BranchRow::Folder { remote: true, path, .. } if path == "fork"))
+    };
+    if !has_fork(&app) {
+        let at = (app.sidebar_branch_rows().iter())
+            .position(|r| matches!(r, BranchRow::Remotes { .. }))
+            .unwrap();
+        app.press_commit(CommitTarget::BranchRow(at));
+    }
+    assert!(has_fork(&app));
+    shoot_if_asked(&mut app, "git-default-remote-mark");
     // 远程里面的目录（`fork/feature`）没有这一项。
     app.overlays.context_menu = None;
     let target = MenuTarget::BranchFolder(true, "fork/feature".into());

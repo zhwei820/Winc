@@ -168,6 +168,7 @@ git-remotes-menu = Remotes
 git-remote-add = Add Remote…
 git-remote-edit = Change URL…
 git-remote-set-default = Set as Default Remote
+git-remote-default-mark = default
 git-remote-remove = Remove
 git-remote-add-title = Add Remote
 git-remote-edit-title = Edit Remote

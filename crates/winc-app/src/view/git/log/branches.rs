@@ -317,8 +317,11 @@ fn draw_branch_row(
             let ax = indent(*depth);
             let icon = ax + 8.0;
             let key = RowName::Ref(format!("{remote}/{path}/"));
-            let text = (label.as_str(), None);
-            let out = draw_ref_name(app, frame, line, (key, true, text), icon, &[]);
+            // 默认推送远程那一层名字后面淡色写「默认」；它只有一级，不必按目录画「/」。
+            let default = *remote && app.git.push_default.as_deref() == Some(path.as_str());
+            let mark = default.then(|| t!("git-remote-default-mark"));
+            let text = (label.as_str(), mark);
+            let out = draw_ref_name(app, frame, line, (key, !default, text), icon, &[]);
             chevron(frame, ax, *open);
             if app.deleting_branch_folder() == Some((*remote, path.as_str())) {
                 let at = (icon + icons::FOLDER_WIDTH / 2.0, cy);

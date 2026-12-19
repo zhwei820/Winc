@@ -144,6 +144,7 @@ git-remotes-menu = 遠端倉庫
 git-remote-add = 新增遠端倉庫…
 git-remote-edit = 修改地址…
 git-remote-set-default = 設為預設遠端
+git-remote-default-mark = 預設
 git-remote-remove = 移除
 git-remote-add-title = 新增遠端倉庫
 git-remote-edit-title = 修改遠端倉庫

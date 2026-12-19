@@ -155,6 +155,7 @@ git-remotes-menu = 远程仓库
 git-remote-add = 添加远程仓库…
 git-remote-edit = 修改地址…
 git-remote-set-default = 设为默认远程
+git-remote-default-mark = 默认
 git-remote-remove = 移除
 git-remote-add-title = 添加远程仓库
 git-remote-edit-title = 修改远程仓库
