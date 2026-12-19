@@ -405,6 +405,7 @@ fn a_remote_folder_can_be_set_as_the_default_remote() {
     let entries = &app.overlays.context_menu.as_ref().unwrap().entries;
     assert_eq!(entries[0], MenuEntry::Item(command, false));
     // 侧栏分支一组里，`fork` 一行名字后面淡色写「默认」。
+    app.overlays.context_menu = None;
     std::fs::write(root.join("src/main.rs"), "fn changed() {}\n").unwrap();
     app.git_refresh();
     let has_fork = |app: &App| {
