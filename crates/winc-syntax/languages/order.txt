@@ -1,6 +1,7 @@
 # 语言的先后：识别文件类型时依次匹配，也是语言列表中的顺序。未列出的语言按 id 排在最后。
 python
 rust
+rattle
 typescript
 javascript
 arkts
@@ -50,6 +51,7 @@ gleam
 elm
 julia
 lean
+antt
 matlab
 clojure
 scheme

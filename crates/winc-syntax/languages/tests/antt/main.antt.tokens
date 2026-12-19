@@ -1,0 +1,65 @@
+  1 | from Prim.Native.Nat use suc, zero
+    | ^^^^ keyword
+    |      ^^^^ type
+    |          ^^^^^^^ type
+    |                 ^^^^ type
+    |                      ^^^ keyword
+  2 | mod proofs ⦃this_target : ThisTarget⦄ where
+    | ^^^ keyword
+    |                           ^^^^^^^^^^ type
+    |                                       ^^^^^ keyword
+  3 | {- block {- nested -} still comment -}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment
+  4 | -- line comment
+    | ^^^^^^^^^^^^^^^ comment
+  5 | abbrev pub below : ℕ → List ℕ → List ℕ
+    | ^^^^^^ keyword
+    |        ^^^ keyword
+    |            ^^^^^ function
+    |                    ^ type
+    |                        ^^^^ type
+    |                             ^ type
+    |                                 ^^^^ type
+    |                                      ^ type
+  6 | below _ [] = []
+  7 | below limit (x ∷ rest) = cond (ltb x limit) [ x ] [] ++ below limit rest
+  8 | small = record {
+    |         ^^^^^^ keyword
+  9 |   loop-x = λ now. now.kept ++ below now.limit now.x-iterator ≡ below now.limit now.items.now;
+    |            ^ keyword
+    |                      ^^^^^ property
+    |                                        ^^^^^^ property
+    |                                                  ^^^^^^^^^^^ property
+    |                                                                         ^^^^^^ property
+    |                                                                                   ^^^^^^ property
+    |                                                                                         ^^^^ property
+ 10 | }
+ 11 | pub ruleset default_tactic = (auto, append-nil, append_assoc)
+    | ^^^ keyword
+    |     ^^^^^^^ keyword
+ 12 | f = let instance x = y in «in» x-- not a comment
+    |     ^^^ keyword
+    |         ^^^^^^^^ keyword
+    |                        ^^ keyword
+    |                           ^^^^ variable
+ 13 | n = 0x1f 1_000 0≤n b'a' "text \" λ" ?h {! a !} 𝕀 Type in'
+    |     ^^^^ number
+    |          ^^^^^ number
+    |                    ^^^^ number
+    |                         ^^^^^^^^^^^ string
+    |                                     ^^ warning
+    |                                        ^^ warning
+    |                                             ^^ warning
+    |                                                ^ builtin
+    |                                                  ^^^^ keyword
+ 14 | find-x {𝓁} : T
+    | ^^^^^^ function
+    |              ^ type
+ 15 | instance pub g : T
+    | ^^^^^^^^ keyword
+    |          ^^^ keyword
+    |              ^ function
+    |                  ^ type
+ 16 | pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
+    | ^^^ keyword
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^ function

@@ -1,0 +1,80 @@
+  1 | #![targets("x86_64-linux")]
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ decorator
+  2 | 
+  3 | ghost { from native.List use get_elem? as item_at };
+    | ^^^^^ keyword
+    |         ^^^^ keyword
+    |                    ^^^^^ type
+    |                          ^^^ keyword
+    |                                        ^^ keyword
+  4 | 
+  5 | /// Finds `key`.
+    | ^^^^^^^^^^^^^^^^ comment
+  6 | #[total]
+    | ^^^^^^^^ decorator
+  7 | pub fn find<'a>(items: &'a [u32], key: u32) -> Option<usize>
+    | ^^^ keyword
+    |     ^^ keyword
+    |             ^^ type
+    |                         ^^ type
+    |                             ^^^ builtin
+    |                                        ^^^ builtin
+    |                                                ^^^^^^ type
+    |                                                       ^^^^^ builtin
+  8 |     requires { length items.now < 2 ^ 32 }
+    |     ^^^^^^^^ keyword
+    |                            ^^^^ property
+    |                                   ^ number
+    |                                       ^^ number
+  9 |     ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    |     ^^^^^^^ keyword
+    |             ^^^ variable
+    |                        ^ type
+    |                                      ^^^^ type
+    |                                                            ^^^^ property
+    |                                                                     ^^^^ type
+ 10 |     ensures miss {
+    |     ^^^^^^^ keyword
+    |             ^^^^ variable
+ 11 |         result ≡ None → {- nested {- -} -} (i : ℕ) → item_at items.now i ≢ Some key -- }
+    |                  ^^^^ type
+    |                         ^^^^^^^^^^^^^^^^^^ comment
+    |                                                 ^ type
+    |                                                                   ^^^^ property
+    |                                                                            ^^^^ type
+    |                                                                                     ^^^^ comment
+ 12 |     }
+ 13 | {
+ 14 |     let mut i = 0usize; /* block /* nested */ */
+    |     ^^^ keyword
+    |         ^^^ keyword
+    |                 ^^^^^^ number
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^ comment
+ 15 |     while i < items.len() {
+    |     ^^^^^ keyword
+    |                     ^^^ function
+ 16 |         if items[i] == key {
+    |         ^^ keyword
+ 17 |             return Some(i);
+    |             ^^^^^^ keyword
+    |                    ^^^^ type
+ 18 |         }
+ 19 |         i += 0x1f;
+    |              ^^^^ number
+ 20 |     }
+ 21 |     prove! { record { x = 1 } };
+    |     ^^^^^^ function
+    |              ^^^^^^ keyword
+    |                           ^ number
+ 22 |     let s = r#"raw "quoted""#;
+    |     ^^^ keyword
+    |             ^^^^^^^^^^^^^^^^^ string
+ 23 |     let c = '\n';
+    |     ^^^ keyword
+    |             ^^^^ string
+ 24 |     println!("{} {}", s, c);
+    |     ^^^^^^^^ function
+    |              ^^^^^^^ string
+ 25 |     None
+    |     ^^^^ type
+ 26 | }

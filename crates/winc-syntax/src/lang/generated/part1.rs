@@ -27,6 +27,19 @@ pub(in crate::lang) static ANTLR: Language = Language {
     ..crate::lang::DEFAULT
 };
 
+/// `antt` 的元数据。
+pub(in crate::lang) static ANTT: Language = Language {
+    id: "antt",
+    name: "AnTT",
+    extensions: &["antt", "att"],
+    line_comments: &["--"],
+    block_comments: &[("{-", "-}")],
+    nested_comments: true,
+    name_chars: &['-', '\'', '?', '!'],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `apache` 的元数据。
 pub(in crate::lang) static APACHE: Language = Language {
     id: "apache",
@@ -422,19 +435,5 @@ pub(in crate::lang) static ERLANG: Language = Language {
     line_comments: &["%"],
     single_quote_string: true,
     indent_after: &['{', '(', '['],
-    ..crate::lang::DEFAULT
-};
-
-/// `fish` 的元数据。
-pub(in crate::lang) static FISH: Language = Language {
-    id: "fish",
-    name: "Fish",
-    extensions: &["fish"],
-    interpreters: &["fish"],
-    limn: Some(limn::lang::fish),
-    line_comments: &["#"],
-    single_quote_string: true,
-    backtick_string: true,
-    indent_after: &['{'],
     ..crate::lang::DEFAULT
 };

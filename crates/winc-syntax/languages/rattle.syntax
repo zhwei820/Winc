@@ -1,0 +1,8 @@
+language rattle
+name Rattle
+extensions rt
+comment line //
+comment block /* */ nested
+indent-after "{(["
+string-prefixes b r br c cr
+limn embedded

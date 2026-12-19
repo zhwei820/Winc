@@ -1,0 +1,16 @@
+from Prim.Native.Nat use suc, zero
+mod proofs ⦃this_target : ThisTarget⦄ where
+{- block {- nested -} still comment -}
+-- line comment
+abbrev pub below : ℕ → List ℕ → List ℕ
+below _ [] = []
+below limit (x ∷ rest) = cond (ltb x limit) [ x ] [] ++ below limit rest
+small = record {
+  loop-x = λ now. now.kept ++ below now.limit now.x-iterator ≡ below now.limit now.items.now;
+}
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+f = let instance x = y in «in» x-- not a comment
+n = 0x1f 1_000 0≤n b'a' "text \" λ" ?h {! a !} 𝕀 Type in'
+find-x {𝓁} : T
+instance pub g : T
+pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}

@@ -1,0 +1,8 @@
+language antt
+name AnTT
+extensions antt att
+comment line "--"
+comment block "{-" "-}" nested
+name-chars "-'?!"
+indent-unit "  "
+limn embedded

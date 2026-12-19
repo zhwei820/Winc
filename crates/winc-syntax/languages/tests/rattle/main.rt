@@ -1,0 +1,26 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? as item_at };
+
+/// Finds `key`.
+#[total]
+pub fn find<'a>(items: &'a [u32], key: u32) -> Option<usize>
+    requires { length items.now < 2 ^ 32 }
+    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
+    ensures miss {
+        result ≡ None → {- nested {- -} -} (i : ℕ) → item_at items.now i ≢ Some key -- }
+    }
+{
+    let mut i = 0usize; /* block /* nested */ */
+    while i < items.len() {
+        if items[i] == key {
+            return Some(i);
+        }
+        i += 0x1f;
+    }
+    prove! { record { x = 1 } };
+    let s = r#"raw "quoted""#;
+    let c = '\n';
+    println!("{} {}", s, c);
+    None
+}
