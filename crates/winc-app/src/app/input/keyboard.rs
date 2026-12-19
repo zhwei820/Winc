@@ -985,13 +985,7 @@ impl App {
             Key::Named(NamedKey::Enter | NamedKey::Space) if !on_name => self.form_activate(),
             _ if !on_name => {}
             _ if cmd && base == "v" => self.paste(),
-            _ => {
-                // 名称即将被修改，上一次提交失败的原因不再适用。
-                if let Some(dialog) = &mut self.overlays.form_dialog {
-                    dialog.error = None;
-                }
-                return false;
-            }
+            _ => return false,
         }
         true
     }
@@ -1081,6 +1075,14 @@ impl App {
             // 位置浮窗中 `⌘↩` 把列出的条目放进辅助栏，与在文件中查找的对话框相同。
             Key::Named(NamedKey::Enter) if cmd && self.overlays.picker.places.is_some() => {
                 self.pin_places();
+                return;
+            }
+            Key::Named(NamedKey::Enter) if self.overlays.picker.log_choices.is_some() => {
+                self.apply_log_choices();
+                return;
+            }
+            Key::Named(NamedKey::Tab) if self.overlays.picker.log_choices.is_some() => {
+                self.toggle_log_choice();
                 return;
             }
             Key::Named(NamedKey::Enter) => {

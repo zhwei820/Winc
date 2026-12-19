@@ -714,6 +714,7 @@ impl App {
             UserEvent::FilesChanged => self.files_changed(),
             UserEvent::GitQuestion => self.poll_git_questions(),
             UserEvent::RemoteQuestion => self.poll_remote_questions(),
+            UserEvent::CopyError(text) => self.set_clipboard(text, false),
             UserEvent::RemoteStage => self.remote_stage_changed(),
             UserEvent::RemoteHealth => self.request_redraw(),
             UserEvent::RemoteClosed(target) => self.remote_closed(&target),
@@ -817,7 +818,11 @@ impl App {
                 let (doc, dir, text) = *approved;
                 self.latex_rc_approved(doc, &dir, &text);
             }
-            UserEvent::GitLogConfirmed(op) => self.run_log_confirmed(op),
+            UserEvent::GitLogConfirmed(root, op) => {
+                if self.git.root.as_ref() == Some(&root) {
+                    self.run_log_confirmed(op);
+                }
+            }
             UserEvent::GitRemoveWorktree(path, branch) => self.remove_worktree_now(&path, branch),
             UserEvent::GitOpenWorktree(path, new, remember) => {
                 self.open_worktree_chosen(&path, new, remember);
