@@ -100,7 +100,8 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
             SidebarView::Search => icons::search(frame, center(rect), scale, color, clip),
             SidebarView::Commit => icons::git(frame, center(rect), scale, color, clip),
         }
-        if view == SidebarView::Commit && share >= 1.0 && app.commit_count_text().is_some() {
+        let pending = app.commit_count_text().is_some() || app.commit_ahead() > 0;
+        if view == SidebarView::Commit && share >= 1.0 && pending {
             draw_change_dot(frame, p, rect, base, clip);
         }
     }
@@ -128,10 +129,10 @@ pub(in crate::view) fn segment_colors(p: &Palette, track: Color) -> (Color, Colo
 /// `#FDFCFA`）；米色卡片 `#F2E5BC` 叠加后为 `#FBF7EB`，仍明显亮于底槽。
 const SEGMENT_LIGHT: f32 = 0.7;
 
-/// 在图标按钮 `button` 的右上角、图标外面绘制一个强调色的小圆点，表示有未提交的改动；外面
-/// 一圈按钮底色 `ring`，与按钮底色隔开。
+/// 在图标按钮 `button` 的右上角、图标外面绘制一个强调色的小圆点，表示有未提交的改动或待推送的
+/// 提交；外面一圈按钮底色 `ring`，与按钮底色隔开。
 ///
-/// 具体几个改动写在悬停提示和列表的组标题里。
+/// 具体几个改动、几个待推送的提交写在悬停提示里。
 ///
 /// 圆点放在图标（中心 ±7 逻辑像素）与按钮边（±14 逻辑像素）之间：压在图标上会遮住 Git 图标
 /// 右上的提交标记。
@@ -1352,12 +1353,23 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
         Hover::ViewTab(view) => {
             let rect = app.sidebar_tabs().into_iter().find(|(_, v)| *v == view)?.0;
-            let label = match (view, app.commit_count_text()) {
-                (SidebarView::Commit, Some(count)) => {
-                    let name = t!("workspace-tip-commit-changes", count = count);
+            let label = match (view, app.commit_count_text(), app.commit_ahead()) {
+                (SidebarView::Commit, None, 0) | (SidebarView::Files | SidebarView::Search, ..) => {
+                    view.label()
+                }
+                (SidebarView::Commit, count, ahead) => {
+                    let mut name = match count {
+                        Some(count) => {
+                            t!("workspace-tip-commit-changes", count = count)
+                        }
+                        None => view.label(),
+                    };
+                    if ahead > 0 {
+                        name.push_str(" · ");
+                        name.push_str(&t!("workspace-tip-commit-to-push", count = ahead));
+                    }
                     with_key(&name, Some(Action::ShowCommit))
                 }
-                _ => view.label(),
             };
             Some((rect, label))
         }

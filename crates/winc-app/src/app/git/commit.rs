@@ -1200,6 +1200,11 @@ impl App {
         }
     }
 
+    /// 当前分支领先上游的提交数，即待推送的提交；没有时为 0。
+    pub(crate) fn commit_ahead(&self) -> u32 {
+        self.git.status.as_ref().map_or(0, |s| s.ahead)
+    }
+
     /// 提交视图是否正在显示。
     pub(crate) fn commit_shown(&self) -> bool {
         self.panels.sidebar.view == crate::layout::SidebarView::Commit

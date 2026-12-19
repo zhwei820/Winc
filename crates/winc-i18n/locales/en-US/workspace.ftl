@@ -501,6 +501,10 @@ workspace-tip-commit-changes = { $count ->
     [one] Commit · 1 change
    *[other] Commit · { $count } changes
 }
+workspace-tip-commit-to-push = { $count ->
+    [one] 1 commit to push
+   *[other] { $count } commits to push
+}
 workspace-tip-log-go-to = Go to { $commit } { $subject }
 workspace-tip-log-target-not-loaded = The target commit hasn’t loaded yet
 

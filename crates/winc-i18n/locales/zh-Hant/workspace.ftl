@@ -420,6 +420,7 @@ workspace-tip-close-tab = 關閉
 workspace-tip-unpin-tab = 取消固定
 workspace-tip-all-tabs = 顯示所有分頁
 workspace-tip-commit-changes = 提交 · { $count } 個更改
+workspace-tip-commit-to-push = { $count } 個待推送的提交
 workspace-tip-log-go-to = 前往 { $commit } { $subject }
 workspace-tip-log-target-not-loaded = 目標提交尚未載入
 
