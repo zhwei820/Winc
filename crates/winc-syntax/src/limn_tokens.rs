@@ -10,6 +10,7 @@ use crate::{Language, TokenKind, limn_cache::clip_to_chars};
 mod jsx;
 mod makefile;
 pub(crate) mod markup;
+mod pug;
 
 /// 正则字面量的内容及其定界符。
 pub(crate) const REGEX: u8 = 1;
@@ -146,6 +147,11 @@ fn convert(
             in_regex = false;
         }
         let mut state = state.borrow_mut();
+        if markup && kind == L::Plain && state.markup.in_pug() {
+            return state.markup.pug(source, span, |span, kind| {
+                emit(span, kind, if kind.is_some() { NO_BRACKETS } else { 0 })
+            });
+        }
         let tint = if language.id == "arkts" && source[span.clone()] == *"constructor" {
             Some(TokenKind::Keyword)
         } else if kind == L::Variable {

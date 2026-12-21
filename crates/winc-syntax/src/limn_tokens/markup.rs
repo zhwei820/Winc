@@ -15,6 +15,8 @@ enum Embedded {
     Script,
     Style,
     Wxs,
+    /// Vue 中 `<template lang="pug">` 的内容。
+    Pug,
 }
 
 /// 转换标记范围时跨行保留的状态：是否在标签内、标签将开始的嵌入区域和当前所在的嵌入区域。
@@ -24,6 +26,7 @@ pub(super) struct State {
     pending: Option<Embedded>,
     embedded: Option<Embedded>,
     fence: Option<(u8, usize, Option<&'static str>)>,
+    pug: super::pug::State,
 }
 
 impl State {
@@ -36,9 +39,24 @@ impl State {
             Some(Embedded::Script) => by_id("typescript"),
             Some(Embedded::Style) => by_id("css"),
             Some(Embedded::Wxs) => by_id("wxs"),
+            Some(Embedded::Pug) => None,
             None => self.fence.and_then(|(_, _, id)| by_id(id?)),
         }
         .unwrap_or(host)
+    }
+
+    pub(super) fn in_pug(self) -> bool {
+        self.embedded == Some(Embedded::Pug)
+    }
+
+    /// 给 Pug 区域中的一段普通文字着色，见 [`super::pug::State::each`]。
+    pub(super) fn pug(
+        &mut self,
+        source: &str,
+        span: Range<usize>,
+        emit: impl FnMut(Range<usize>, Option<TokenKind>) -> bool,
+    ) -> bool {
+        self.pug.each(source, span, emit)
     }
 
     pub(super) fn color(
@@ -83,6 +101,11 @@ impl State {
                 Some(Embedded::Style)
             } else if language.id == "wxml" && token == "wxs" {
                 Some(Embedded::Wxs)
+            } else if language.id == "vue"
+                && token == "template"
+                && (prefix.ends_with("</") || is_pug(&source[span.end..]))
+            {
+                Some(Embedded::Pug)
             } else {
                 None
             };
@@ -106,6 +129,7 @@ impl State {
                 && source.as_bytes().get((span.start + end).wrapping_sub(1)) != Some(&b'/')
             {
                 self.embedded = Some(kind);
+                self.pug = super::pug::State::default();
             }
         }
         if self.tag && matches!(raw, L::Property | L::Keyword) {
@@ -156,6 +180,22 @@ impl State {
             _ => None,
         }
     }
+}
+
+/// 开始标签的其余部分 `rest` 是否以 `lang` 属性声明 Pug（旧名 Jade）。
+fn is_pug(rest: &str) -> bool {
+    let tag = rest.split('>').next().unwrap_or_default();
+    let mut words = tag
+        .split(|c: char| c.is_ascii_whitespace() || c == '=')
+        .filter(|w| !w.is_empty());
+    while let Some(word) = words.next() {
+        if word == "lang" {
+            return words
+                .next()
+                .is_some_and(|value| matches!(value.trim_matches(['"', '\'']), "pug" | "jade"));
+        }
+    }
+    false
 }
 
 /// 该语言的文档是否含有按其他语言注释的嵌入代码。

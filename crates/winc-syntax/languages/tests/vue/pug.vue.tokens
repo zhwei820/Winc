@@ -1,0 +1,71 @@
+  1 | <template lang="pug">
+    |  ^^^^^^^^ tag
+    |           ^^^^ attribute
+    |               ^ operator
+    |                ^^^^^ string
+  2 | 	el-dialog(:title="'参数 · ' + name" :visible.sync="show" width="1120px" append-to-body)
+    |  ^^^^^^^^^ tag
+    |            ^^^^^^ attribute
+    |                  ^ operator
+    |                   ^^^^^^^^^^^^^^^^ string
+    |                                    ^^^^^^^^^^^^^ attribute
+    |                                                 ^ operator
+    |                                                  ^^^^^^ string
+    |                                                         ^^^^^ attribute
+    |                                                              ^ operator
+    |                                                               ^^^^^^^^ string
+    |                                                                        ^^^^^^^^^^^^^^ attribute
+  3 | 		.load-failed(v-if="failed")
+    |   ^^^^^^^^^^^^ attribute
+    |                ^^^^ attribute
+    |                    ^ operator
+    |                     ^^^^^^^^ string
+  4 | 			| 加载失败
+  5 | 			el-button(size="mini" @click="load") 重试
+    |    ^^^^^^^^^ tag
+    |              ^^^^ attribute
+    |                  ^ operator
+    |                   ^^^^^^ string
+    |                          ^^^^^^ attribute
+    |                                ^ operator
+    |                                 ^^^^^^ string
+  6 | 		el-table#grid.wide(
+    |   ^^^^^^^^ tag
+    |           ^^^^^ attribute
+    |                ^^^^^ attribute
+  7 | 			:data="rows"
+    |    ^^^^^ attribute
+    |         ^ operator
+    |          ^^^^^^ string
+  8 | 			border)
+    |    ^^^^^^ attribute
+  9 | 		//- 注释块
+    |   ^^^^^^^ comment
+ 10 | 			el-input(v-model="x")
+    |    ^^^^^^^^^^^^^^^^^^^^^ comment
+ 11 | 		p.
+    |   ^ tag
+ 12 | 			纯文本 el-button(a="b")
+ 13 | 		template(v-else)
+    |   ^^^^^^^^ tag
+    |            ^^^^^^ attribute
+ 14 | 			span: b= total
+    |    ^^^^ tag
+    |          ^ tag
+    |           ^ operator
+ 15 | 			+row(1, true)
+    |    ^^^^ function
+    |         ^ number
+    |            ^^^^ builtin
+ 16 | </template>
+    |   ^^^^^^^^ tag
+ 17 | 
+ 18 | <script>
+    |  ^^^^^^ tag
+ 19 | export default { name: 'X' }
+    | ^^^^^^ keyword
+    |        ^^^^^^^ keyword
+    |                  ^^^^ property
+    |                        ^^^ string
+ 20 | </script>
+    |   ^^^^^^ tag
