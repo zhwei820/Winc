@@ -531,7 +531,8 @@ impl App {
                 | Scrollbar::Outline
                 | Scrollbar::CommitHistory
                 | Scrollbar::GitPanel
-                | Scrollbar::LogBranches),
+                | Scrollbar::LogBranches
+                | Scrollbar::Debug(_)),
                 grab,
             ) => {
                 self.grab_scrollbar(bar, grab);
@@ -546,6 +547,10 @@ impl App {
                     Focus::Prompt
                 };
                 self.set_focus(focus);
+                self.click_field(x, y);
+            }
+            Target::TreeFilter => {
+                self.set_focus(Focus::TreeFilter);
                 self.click_field(x, y);
             }
             Target::Search => self.click_search(x, y),
@@ -763,6 +768,7 @@ impl App {
                 self.show_whole_line(line);
             }
             Target::Blame(line) => self.click_blame(line),
+            Target::Breakpoint(line) => self.toggle_breakpoint(Some(line)),
             // 行尾标注只在按住主修饰键时查看提交，普通点击与点行尾空白相同。
             Target::InlineBlame(line) if self.command_held() => self.click_blame(line),
             Target::ChangeMark(_) => {
@@ -1012,7 +1018,7 @@ impl App {
     /// 当前点击由触摸点按产生时取 [`touch::TAP_SLOP`]，容纳两次落指之间的位置偏差；
     /// 鼠标点击取 4 逻辑像素，容纳按下与松开之间指针的轻微移动。
     pub(super) fn repeat_slop(&self) -> f32 {
-        if self.touch.tapping {
+        if self.input.touch.tapping {
             touch::TAP_SLOP
         } else {
             4.0

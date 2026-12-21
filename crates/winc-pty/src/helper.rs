@@ -1168,6 +1168,8 @@ fn environment(env: Vec<(Vec<u8>, Vec<u8>)>) -> Vec<(Vec<u8>, Vec<u8>)> {
     // 终端里的 `ssh` 经 askpass 取登录密码时，`SSH_ASKPASS` 指向的 winc 靠它连回应用；缺了它
     // winc 会把密码提示当作要打开的文件。
     const ASKPASS: &[u8] = b"WINC_GIT_ASKPASS";
+    // 调试适配器为在终端中启动的 Node.js 程序指定的变量，程序据此连接适配器。
+    const INSPECTOR: &[u8] = b"VSCODE_INSPECTOR_OPTIONS";
     const REPLACED: &[&[u8]] = &[
         b"TERM",
         b"COLORTERM",
@@ -1181,7 +1183,7 @@ fn environment(env: Vec<(Vec<u8>, Vec<u8>)>) -> Vec<(Vec<u8>, Vec<u8>)> {
         .filter(|(key, _)| {
             !REPLACED.contains(&&key[..])
                 && !SESSION.contains(&&key[..])
-                && !SESSION_PREFIXES.iter().any(|p| key.starts_with(p))
+                && (!SESSION_PREFIXES.iter().any(|p| key.starts_with(p)) || key == INSPECTOR)
                 && (!key.starts_with(b"WINC_")
                     || SCRIPT_VARS.contains(&&key[..])
                     || key == OWNER

@@ -7,8 +7,8 @@ use winc_i18n::Locale;
 
 use super::app_menu::{MENUS, titles};
 use super::*;
-use crate::keymap::{self, Action, Context, Lookup, Module, Stroke};
 use crate::macos::{CommandItem, CommandMenu, CommandMenuKind};
+use winc_keymap::{Action, Context, Lookup, Module, Stroke};
 
 /// 各命令菜单的种类，顺序同 [`MENUS`]。
 const KINDS: [CommandMenuKind; 5] = [
@@ -24,7 +24,7 @@ const KINDS: [CommandMenuKind; 5] = [
 const TAG_STRIDE: isize = 100;
 
 /// 建菜单时的状态：键位表、界面语言和各模块的开关；与上次相同时不重建。
-type Built = (usize, Locale, [bool; 4]);
+type Built = (usize, Locale, [bool; 5]);
 
 thread_local! {
     /// 上次建菜单时的状态；还没建过时为 `None`。只在主线程上使用。
@@ -41,9 +41,15 @@ impl App {
         if self.window.handle.is_none() {
             return;
         }
-        let modules = [Module::Git, Module::Terminal, Module::Remote, Module::Lsp]
-            .map(|module| self.module_enabled(Some(module)));
-        let table = std::sync::Arc::as_ptr(&keymap::current()).cast::<()>() as usize;
+        let modules = [
+            Module::Git,
+            Module::Terminal,
+            Module::Remote,
+            Module::Lsp,
+            Module::Debug,
+        ]
+        .map(|module| self.module_enabled(Some(module)));
+        let table = std::sync::Arc::as_ptr(&winc_keymap::current()).cast::<()>() as usize;
         let state = (table, winc_i18n::locale(), modules);
         if BUILT.get() == Some(state) {
             return;
@@ -60,7 +66,7 @@ impl App {
         if self.window.handle.is_none() {
             return;
         }
-        let table = keymap::current();
+        let table = winc_keymap::current();
         let context = self.key_context();
         let pending = self.pending_stroke();
         let state = (
@@ -78,11 +84,11 @@ impl App {
                 continue;
             };
             let next = match pending {
-                None => (keymap::lookup(&table, b.first, None, context) == Lookup::Chord)
+                None => (winc_keymap::lookup(&table, b.first, None, context) == Lookup::Chord)
                     .then_some(b.first),
                 Some(first) => (b.first == first
                     && matches!(
-                        keymap::lookup(&table, second, pending, context),
+                        winc_keymap::lookup(&table, second, pending, context),
                         Lookup::Run(run) if !run.is_empty()
                     ))
                 .then_some(second),
@@ -152,8 +158,8 @@ impl App {
 /// 返回命令 `action` 在菜单中显示的快捷键：编辑区或其他位置生效的第一个单段按键；只能用组合键
 /// 或鼠标键执行时不显示（菜单项的快捷键只有一段按键）。
 fn menu_key(action: Action) -> Option<(String, usize)> {
-    let table = keymap::current();
-    let shown = |b: &&keymap::Binding| {
+    let table = winc_keymap::current();
+    let shown = |b: &&winc_keymap::Binding| {
         b.action == action
             && b.second.is_none()
             && !b.first.key.is_mouse()

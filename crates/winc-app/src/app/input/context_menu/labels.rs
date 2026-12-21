@@ -11,6 +11,12 @@ impl App {
             MenuCommand::PluginContribution(index) => {
                 MenuLabel::plain(self.plugin_menu_title(index))
             }
+            MenuCommand::Locale(i) => MenuLabel::plain(
+                self.locale_choices()
+                    .get(i)
+                    .map(|(_, label)| label.as_str())
+                    .unwrap_or_default(),
+            ),
             MenuCommand::CommitChangelistMove(Some(id)) => {
                 let name = self
                     .git
@@ -86,9 +92,13 @@ impl App {
                     .get(i)
                     .map_or("", |source| &source.name),
             ),
-            MenuCommand::NamedTheme(dark, i) => {
-                MenuLabel::plain(self.themes.list(dark).get(i).map_or("", ThemeEntry::name))
-            }
+            MenuCommand::NamedTheme(dark, i) => MenuLabel::plain(
+                self.appearance
+                    .themes
+                    .list(dark)
+                    .get(i)
+                    .map_or("", ThemeEntry::name),
+            ),
             MenuCommand::ImportKeymap(i) => {
                 let source = self.settings.import_sources.get(i);
                 let name = source.map_or("", |s| s.name.as_str());
@@ -96,6 +106,23 @@ impl App {
                     title: t!("settings-keys-import-from", name = name),
                     subtitle: None,
                     tooltip: source.map(|s| winc_editor::display_path(&s.dir, None)),
+                }
+            }
+            MenuCommand::DebugSelect(i) => {
+                let entry = self.debug_choices().into_iter().nth(i);
+                let (name, subtitle) = entry.map_or_else(Default::default, |entry| {
+                    let name = self.debug_label(&entry);
+                    let subtitle = if entry.file {
+                        t!("debug-menu-file", kind = entry.config.adapter)
+                    } else {
+                        entry.config.adapter
+                    };
+                    (name, subtitle)
+                });
+                MenuLabel {
+                    title: name,
+                    subtitle: Some(subtitle),
+                    tooltip: None,
                 }
             }
             MenuCommand::RunSelect(i) => {

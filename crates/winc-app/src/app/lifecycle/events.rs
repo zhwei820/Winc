@@ -42,8 +42,8 @@ impl ApplicationHandler<UserEvent> for App {
             let zoom = self.zoom();
             let (min_w, min_h) = super::appearance::settings_window_min(zoom);
             let default = (
-                (f64::from(crate::theme::SETTINGS_W) * f64::from(zoom)).round(),
-                (f64::from(crate::theme::SETTINGS_H) * f64::from(zoom)).round(),
+                (f64::from(winc_theme::SETTINGS_W) * f64::from(zoom)).round(),
+                (f64::from(winc_theme::SETTINGS_H) * f64::from(zoom)).round(),
             );
             let saved = self.saved_window_frame();
             let parent = self.opening.parent_bounds.take();
@@ -61,7 +61,7 @@ impl ApplicationHandler<UserEvent> for App {
             )
         } else {
             let title =
-                (self.window_title()).unwrap_or_else(|| crate::layout::PRODUCT_NAME.to_owned());
+                (self.window_title()).unwrap_or_else(|| winc_layout::PRODUCT_NAME.to_owned());
             let saved = self.saved_window_frame();
             // 从已有窗口打开的新窗口使用记录的大小（没有记录时使用默认大小），位置相对来源窗口向
             // 右下方偏移。偏移后的位置与记录的位置都按当前显示器校验，不在任何显示器上时由系统决定。
@@ -104,7 +104,7 @@ impl ApplicationHandler<UserEvent> for App {
             )
         };
         // 建窗口之前能定下的外观；X11、Wayland 上总能定下。
-        let theme = forced_theme(&self.theme_choice).or_else(|| self.system_theme());
+        let theme = forced_theme(&self.appearance.theme_choice).or_else(|| self.system_theme());
         let mut attributes = Window::default_attributes()
             .with_title(&title)
             .with_inner_size(LogicalSize::new(width, height))
@@ -195,9 +195,19 @@ impl ApplicationHandler<UserEvent> for App {
                     let _ = proxy.send_event(UserEvent::SystemThemeChanged(theme));
                 }
             });
-            self.touch.window_input =
-                crate::windows::WindowInput::new(&window, self.window.controls, theme_changed);
-            self.touch.file_drop = (self.link.proxy.clone())
+            let proxy = self.link.proxy.clone();
+            let new_file = Box::new(move || {
+                if let Some(proxy) = &proxy {
+                    let _ = proxy.send_event(UserEvent::TitleBarNewFile);
+                }
+            });
+            self.input.touch.window_input = crate::windows::WindowInput::new(
+                &window,
+                self.window.controls,
+                theme_changed,
+                new_file,
+            );
+            self.input.touch.file_drop = (self.link.proxy.clone())
                 .and_then(|proxy| crate::windows::FileDrop::attach(&window, proxy));
             // 同时把窗口的圆角偏好设为圆角：标题栏由应用绘制时，系统默认不一定绘制圆角。
             self.window.corners_supported = crate::windows::request_round_corners(&window);
@@ -285,8 +295,8 @@ impl ApplicationHandler<UserEvent> for App {
                 &window,
                 // 这三个按钮在卡片顶部的顶栏里垂直居中：顶栏上方有 `ISLAND_MARGIN` 的留白，
                 // 按钮按高度为留白两倍加顶栏高度的区域居中。
-                f64::from(2.0 * crate::theme::ISLAND_MARGIN + crate::theme::TOP_BAR),
-                f64::from(crate::theme::TRAFFIC_LIGHT_LEFT),
+                f64::from(2.0 * winc_theme::ISLAND_MARGIN + winc_theme::TOP_BAR),
+                f64::from(winc_theme::TRAFFIC_LIGHT_LEFT),
                 move || {
                     if let Some(proxy) = &proxy {
                         let _ = proxy.send_event(UserEvent::TrafficLightsMoved);
@@ -330,7 +340,7 @@ impl ApplicationHandler<UserEvent> for App {
 
         if !missing.is_empty() {
             let fonts = missing.join(winc_i18n::t!("workspace-list-separator"));
-            let message = match crate::keymap::shortcut(crate::keymap::Action::Settings) {
+            let message = match winc_keymap::shortcut(winc_keymap::Action::Settings) {
                 Some(key) => winc_i18n::t!("workspace-font-missing-key", fonts = fonts, key = key),
                 None => winc_i18n::t!("workspace-font-missing", fonts = fonts),
             };
@@ -445,6 +455,7 @@ impl App {
                 if restoring {
                     self.ensure_restored_size();
                 }
+                let prev_w = self.layout.window.w;
                 let rescaled = self.frame.renderer.as_mut().is_some_and(|renderer| {
                     let before = renderer.scale();
                     renderer.resize();
@@ -453,6 +464,12 @@ impl App {
                 if rescaled {
                     self.measure_fonts();
                 }
+                let next_w = self
+                    .frame
+                    .renderer
+                    .as_ref()
+                    .map_or(prev_w, |renderer| renderer.logical_size().0);
+                self.note_window_resize(prev_w, next_w, Instant::now());
                 self.sync_fullscreen();
                 self.sync_window_corners();
 
@@ -476,6 +493,10 @@ impl App {
                 #[cfg(windows)]
                 if focused && let Some(window) = &self.window.handle {
                     crate::windows::raise_file_dialog(window);
+                }
+                #[cfg(all(unix, not(target_os = "macos")))]
+                if let Some(window) = &self.window.handle {
+                    crate::x11::xim::focus(window, focused);
                 }
                 // winit 0.30 在 macOS 上可能先送达 `Focused(true)`，再送达创建窗口时排队的
                 // `Focused(false)`，此后直到再次切换应用才有 `Focused(true)`：以窗口当前是否为
@@ -538,6 +559,17 @@ impl App {
                 is_synthetic: false,
                 ..
             } => {
+                #[cfg(all(unix, not(target_os = "macos")))]
+                if let Some(window) = self.window.handle.clone() {
+                    let consumed = crate::x11::xim::key(
+                        &window,
+                        event.state == winit::event::ElementState::Pressed,
+                    );
+                    self.poll_xim();
+                    if consumed {
+                        return;
+                    }
+                }
                 // 以输入法在按键时直接提交的文字（如拼音输入法下的中文标点）代替按键本身的字符。
                 #[cfg(target_os = "macos")]
                 let event = crate::macos::with_inserted_text(event);
@@ -699,6 +731,7 @@ impl App {
         match event {
             UserEvent::ThemeImportReady => self.finish_theme_import(),
             UserEvent::Picked(kind, path) => self.on_picked(kind, path),
+            UserEvent::ProjectIconSaved(result) => self.project_icon_saved(result),
             UserEvent::BrowserOpened(result, dirty) => self.browser_opened(result, dirty),
             #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
             UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
@@ -747,6 +780,8 @@ impl App {
             | UserEvent::TreeScanned
             | UserEvent::RunConfigsLoaded
             | UserEvent::ProjectConfigRead
+            | UserEvent::ProjectIconRead
+            | UserEvent::TabsResolved(..)
             | UserEvent::TabsPrepared
             | UserEvent::Saved
             | UserEvent::Loaded
@@ -790,6 +825,8 @@ impl App {
             UserEvent::GitUndoCommit => self.undo_last_commit(),
             UserEvent::ReplaceAllConfirmed(total) => self.replace_all_confirmed(total),
             UserEvent::RunApproved(config) => self.approved_run(*config),
+            UserEvent::Debug => self.poll_debug(),
+            UserEvent::DebugApproved(entry) => self.approved_debug(*entry),
             UserEvent::TerminalClose(id, whole) => self.confirmed_terminal_close(id, whole),
             UserEvent::TerminalRestart(id) => self.confirmed_terminal_restart(id),
             UserEvent::PythonEnvironment(venv, load) => {
@@ -856,6 +893,15 @@ impl App {
                     }
                 }
             },
+            #[cfg(windows)]
+            UserEvent::TitleBarNewFile => {
+                if self.config.new_file_on_double_click == Some(true)
+                    && !self.settings.open
+                    && !self.touch_intercepted()
+                {
+                    self.new_file();
+                }
+            }
             UserEvent::FolderItem(path) => self.open_path(&path),
             // 提示框对应的窗口可能已经关闭：找不到目标窗口时不打开。
             UserEvent::FocusFolder(path) => _ = self.focus_window_with(&path),
@@ -1026,6 +1072,7 @@ impl App {
         self.track_navigation();
         self.enforce_tab_limit();
         self.check_lsp_rename();
+        self.sync_debug_breakpoints();
         self.discover_tick();
 
         if self.status.until.is_some_and(|t| now >= t) {
@@ -1097,7 +1144,7 @@ impl App {
         if let Some(since) = self.preview.markdown.toc_rest
             && !self.preview.markdown.toc_shown
         {
-            let at = since + crate::theme::TOC_HOVER_DELAY;
+            let at = since + winc_theme::TOC_HOVER_DELAY;
             if now >= at {
                 self.preview.markdown.toc_shown = true;
                 self.preview.markdown.toc_close = None;
@@ -1171,7 +1218,7 @@ impl App {
 
             if visible != self.blink.visible {
                 self.blink.visible = visible;
-                self.request_redraw();
+                self.request_blink_redraw();
             }
 
             earliest(
@@ -1184,10 +1231,13 @@ impl App {
         }
 
         earliest(&mut wake, self.tree_drag_tick(now));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        earliest(&mut wake, self.xim_tick(now));
 
         earliest(&mut wake, self.file_hover_tick(now));
 
         earliest(&mut wake, self.window_frame_tick(now));
+        earliest(&mut wake, self.window_resize_tick(now));
 
         earliest(&mut wake, self.backup_tick(now));
 
@@ -1266,6 +1316,7 @@ impl App {
         self.remember_window();
         self.vim_persist();
         self.save_session();
+        self.shutdown_debugging();
     }
 
     /// 退出前是否需要询问用户：开了关闭前确认，存在退出时不会写入备份的未保存文档

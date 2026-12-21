@@ -38,17 +38,27 @@ pub(super) enum Python {
     Venv(String, usize),
 }
 
+/// 返回 shell `kind` 的命令行中执行程序 `program` 的写法。
+///
+/// PowerShell 和 Nushell 中带引号的路径是字符串，前面要加调用运算符。
+pub(super) fn program_word(program: &str, kind: ShellKind) -> String {
+    let quoted = quote(program, kind);
+    match kind {
+        ShellKind::PowerShell if quoted.starts_with('\'') => format!("& {quoted}"),
+        ShellKind::Nu if quoted.starts_with('"') => format!("^{quoted}"),
+        _ => quoted,
+    }
+}
+
 impl Python {
     /// 返回执行解释器的命令；`kind` 是执行这一行的 shell，`windows` 表示 Windows 上的环境布局。
     ///
     /// 虚拟环境的解释器写成相对于脚本所在目录（运行的工作目录）的路径，环境的目录名只含字母、
-    /// 数字和 `._-` 时不加引号。选择的解释器写成加了引号的绝对路径。
+    /// 数字和 `._-` 时不加引号。选择的解释器写成加了引号的绝对路径（见 [`program_word`]）。
     fn command(self, kind: ShellKind, windows: bool) -> Cow<'static, str> {
         let (name, depth) = match self {
             Python::Command(command) => return command.into(),
-            Python::Chosen(python) => {
-                return program_command(&python.to_string_lossy(), kind).into();
-            }
+            Python::Chosen(python) => return program_word(&python.to_string_lossy(), kind).into(),
             Python::Venv(name, depth) => (name, depth),
         };
         let separator = match kind {
@@ -69,19 +79,8 @@ impl Python {
         if name.chars().all(plain) {
             path.into()
         } else {
-            program_command(&path, kind).into()
+            program_word(&path, kind).into()
         }
-    }
-}
-
-/// 把程序的路径 `path` 写成 `kind` 对应的 shell 中执行它的命令：按需加引号；PowerShell 中带引号
-/// 的路径是字符串，前面要加调用运算符 `&`，Nushell 中则加 `^`。
-fn program_command(path: &str, kind: ShellKind) -> String {
-    let quoted = quote(path, kind);
-    match kind {
-        ShellKind::PowerShell if quoted.starts_with('\'') => format!("& {quoted}"),
-        ShellKind::Nu if quoted.starts_with('"') => format!("^{quoted}"),
-        _ => quoted,
     }
 }
 
@@ -246,6 +245,7 @@ impl App {
             folder: folder.to_path_buf(),
             config,
             plugin: None,
+            debug: false,
             detected: false,
             install: None,
         })
