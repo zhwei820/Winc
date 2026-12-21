@@ -132,11 +132,11 @@ fn the_window_title_shows_the_branch_and_pending_changes() {
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
 
-/// 超出读取上限、只有一个工作树的仓库不读状态，位置选择器里也显示分支（取自 `HEAD` 文件）。
+/// 仓库多于一批（[`crate::app::git::SUMMARY_BATCH`]）时，只有一个工作树的仓库在位置选择器里也显示分支。
 #[test]
-fn repositories_beyond_the_status_limit_still_show_their_branch() {
+fn many_repositories_still_show_their_branch() {
     let dir = search_folder("git-location-beyond-limit");
-    let count = crate::app::git::SUMMARY_REPOSITORIES + 2;
+    let count = crate::app::git::SUMMARY_BATCH + 2;
     for i in 0..count {
         let repo = dir.join(format!("r{i:02}"));
         std::fs::create_dir_all(repo.join("src")).unwrap();

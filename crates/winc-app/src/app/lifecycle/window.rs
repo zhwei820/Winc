@@ -112,7 +112,7 @@ impl App {
             return;
         }
         if let Some(window) = &self.window.handle {
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
             crate::x11::xim::close(window);
             window.set_visible(false);
         }
@@ -594,7 +594,7 @@ impl App {
     /// 它释放，而所有窗口共用一个界面线程。收到帧回调后的重绘（`RedrawRequested`）不会遇到这种
     /// 等待。
     pub(in crate::app) fn waits_for_callback(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         if let Some(window) = &self.window.handle {
             return crate::wayland::is_wayland(window);
         }
@@ -900,7 +900,7 @@ pub struct WindowState {
     #[cfg(target_os = "linux")]
     pub(in crate::app) primary: Option<crate::app::selected::Picked>,
     /// 当前正在显示的桌面门户文件对话框（见 `App::pick`）：防重入并保持 Wayland 导出标识存活。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) file_dialog: Option<crate::portal::ParentWindow>,
     /// 窗口是否仍处于启动时的遮蔽状态（见 `crate::windows::show_cloaked`）；第一帧提交后解除。
     #[cfg(windows)]
@@ -946,7 +946,7 @@ impl Default for WindowState {
             published: None,
             #[cfg(target_os = "linux")]
             primary: None,
-            #[cfg(all(unix, not(target_os = "macos")))]
+            #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
             file_dialog: None,
             #[cfg(windows)]
             cloaked: false,

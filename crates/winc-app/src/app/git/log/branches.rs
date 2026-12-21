@@ -196,7 +196,7 @@ impl App {
         if !self.log_active() {
             return None;
         }
-        let LogTarget::BranchRow(i) = crate::layout::hit(&self.hits.log, x, y)? else {
+        let LogTarget::BranchRow(i) = winc_layout::hit(&self.hits.log, x, y)? else {
             return None;
         };
         match self.log_branch_rows().get(i)? {

@@ -494,7 +494,7 @@ impl App {
                 if focused && let Some(window) = &self.window.handle {
                     crate::windows::raise_file_dialog(window);
                 }
-                #[cfg(all(unix, not(target_os = "macos")))]
+                #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
                 if let Some(window) = &self.window.handle {
                     crate::x11::xim::focus(window, focused);
                 }
@@ -559,7 +559,7 @@ impl App {
                 is_synthetic: false,
                 ..
             } => {
-                #[cfg(all(unix, not(target_os = "macos")))]
+                #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
                 if let Some(window) = self.window.handle.clone() {
                     let consumed = crate::x11::xim::key(
                         &window,
@@ -804,7 +804,7 @@ impl App {
             UserEvent::GitAbort => {
                 self.run_branch_command(crate::app::input::context_menu::MenuCommand::GitAbort);
             }
-            UserEvent::GitSwitchBranch(branch, stash) => self.switch_branch(branch, stash),
+            UserEvent::GitSwitchBranch(branch, stash) => self.switch_branch(*branch, stash),
             UserEvent::GitForcePush => self.run_git_sync(true),
             UserEvent::GitForcePushDialog => self.submit_forced_push(),
             UserEvent::GitCommitTodo(ok) => self.todo_confirmed(ok),
@@ -1231,7 +1231,7 @@ impl App {
         }
 
         earliest(&mut wake, self.tree_drag_tick(now));
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         earliest(&mut wake, self.xim_tick(now));
 
         earliest(&mut wake, self.file_hover_tick(now));

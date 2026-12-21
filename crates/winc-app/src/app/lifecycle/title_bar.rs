@@ -182,7 +182,7 @@ impl App {
             return Rect::default();
         }
         let end = self.traffic_lights_end().max(self.left_controls_end());
-        let x = crate::layout::first_button_x(crate::icons::APP_MENU_WIDTH, end);
+        let x = winc_layout::first_button_x(crate::icons::APP_MENU_WIDTH, end);
         Rect::new(x, ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0, BUTTON, BUTTON)
     }
 

@@ -424,19 +424,6 @@ impl App {
         })
     }
 
-    /// 列表中当前仓库以外的本机仓库是否有被 `changes` 删掉的：某个 `.git` 消失或要重新扫描时查
-    /// 全部，否则只查变化路径本身或其下的仓库（移到废纸篓只报告被移走的目录，不报告其中的 `.git`）。
-    pub(super) fn git_listed_repository_gone(&self, changes: &winc_editor::Changes) -> bool {
-        let all = changes.rescan || changes.repository;
-        let candidates: Vec<&Path> = (self.git.repositories.iter())
-            .filter(|repo| self.git.root.as_ref() != Some(*repo))
-            .filter(|repo| !winc_backend::is_remote(repo))
-            .filter(|repo| all || changes.paths.iter().any(|p| repo.starts_with(p)))
-            .map(PathBuf::as_path)
-            .collect();
-        !candidates.is_empty() && git::are_repositories(&candidates).contains(&false)
-    }
-
     /// 切换到第 `index` 个仓库。
     pub(in crate::app) fn git_switch_repository(&mut self, index: usize) {
         if let Some(root) = self.git.repositories.get(index).cloned() {

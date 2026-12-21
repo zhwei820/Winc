@@ -340,6 +340,35 @@ pub(in crate::app::terminal) fn remote_command_launch(
     }
 }
 
+/// 终端里登录 `target` 的 `ssh` 不能复用编辑器的连接时（Windows 的 `ssh` 不支持
+/// `ControlMaster`），让它经 askpass 用这次连接用过的登录密码登录：在 `env` 中加上 askpass 的
+/// 变量，返回答复它的端点，端点须在 `ssh` 运行期间保留。内存中没有密码时返回 `None`，`ssh`
+/// 照旧在终端里询问（见 [`crate::app::remote::passwords::terminal_listener`]）。
+///
+/// `SSH_ASKPASS_REQUIRE` 需要 OpenSSH 8.4 起的版本；更早的版本忽略它，仍在终端里询问。
+pub(in crate::app::terminal) fn ssh_askpass(
+    target: &winc_backend::Target,
+    env: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) -> Option<crate::askpass::Listener> {
+    if winc_backend::remote::shared(target).is_some() {
+        return None;
+    }
+    let listener = crate::app::remote::passwords::terminal_listener(target.as_str())?;
+    let askpass = listener.askpass()?;
+    let names = [
+        "SSH_ASKPASS",
+        "SSH_ASKPASS_REQUIRE",
+        winc_editor::git::ASKPASS_ENDPOINT,
+    ];
+    env.retain(|(name, _)| !names.iter().any(|known| name == known.as_bytes()));
+    env.extend([
+        (names[0].into(), os_bytes(askpass.program.as_os_str())),
+        (names[1].into(), b"force".to_vec()),
+        (names[2].into(), os_bytes(&askpass.endpoint)),
+    ]);
+    Some(listener)
+}
+
 /// 返回为远端主机上的终端运行 `ssh` 的参数，最后是主机名和 `--`，其后接远端的命令。
 ///
 /// 编辑器的连接可以复用时经它开会话；为该主机指定了密钥文件时用同一个；`RemoteCommand=none` 使

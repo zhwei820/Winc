@@ -1191,7 +1191,7 @@ impl App {
             AlertButton::cancel(t!("common-cancel")),
         ];
         self.show_alert(&message, &detail, buttons, None, move |choice, _| {
-            (choice < 2).then(|| UserEvent::GitSwitchBranch(branch.clone(), choice == 1))
+            (choice < 2).then(|| UserEvent::GitSwitchBranch(Box::new(branch.clone()), choice == 1))
         });
     }
 

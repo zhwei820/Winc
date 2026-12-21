@@ -421,6 +421,7 @@ impl App {
             plugin: None,
             detected: false,
             install: None,
+            debug: false,
         };
         let (id, dirty) = (doc.id, doc.is_dirty());
         if dirty && !self.write_document(id, None, true) {
@@ -459,6 +460,7 @@ impl App {
             plugin: None,
             detected: false,
             install: None,
+            debug: false,
         })
     }
 }

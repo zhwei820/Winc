@@ -171,7 +171,7 @@ impl App {
     pub(in crate::app) fn update_ime_area(&mut self) {
         // 等待两段组合键的第二段时同样停用：第二段的字母键不进入组字。
         let allowed = self.takes_text() && self.input.pending_chord.is_none();
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         let xim_handled = if let Some(window) = &self.window.handle {
             let switched = self.ime.last_focus != Some(self.focus);
             self.ime.last_focus = Some(self.focus);
@@ -183,7 +183,7 @@ impl App {
         } else {
             false
         };
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
         let xim_handled = false;
 
         if !allowed {
@@ -226,7 +226,7 @@ impl App {
     }
 
     /// 收取 X11 XIM 产生的输入法事件（组字与提交）并交给 [`App::on_ime`]。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn poll_xim(&mut self) {
         let Some(window) = self.window.handle.clone() else {
             return;
@@ -237,7 +237,7 @@ impl App {
     }
 
     /// 轮询 X11 XIM 连接以接收无按键事件伴随的提交（例如鼠标点击候选词）。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) fn xim_tick(&mut self, now: Instant) -> Option<Instant> {
         if crate::x11::xim::poll() {
             self.poll_xim();
@@ -253,7 +253,7 @@ pub struct ImeState {
     #[cfg(target_os = "macos")]
     pub(in crate::app) context: Option<std::rc::Rc<crate::macos::InputContext>>,
     /// 上一次同步 X11 XIM 时的焦点区域，用于切换输入框时重置组字。
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     pub(in crate::app) last_focus: Option<Focus>,
     /// 编辑区中输入法正在组字的文字。
     pub preedit: String,

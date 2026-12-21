@@ -9,7 +9,7 @@ use super::*;
 use crate::app::TextField;
 use crate::app::git::branch::Then;
 use crate::app::git::form::FormKind;
-use crate::layout::DialogPart;
+use winc_layout::DialogPart;
 
 /// 确认框的内容：在哪个工作树里提交。
 #[derive(Debug, Clone, PartialEq, Eq)]

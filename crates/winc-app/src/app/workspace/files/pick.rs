@@ -404,7 +404,7 @@ impl App {
         field.set_caret(start, false);
         field.set_caret(start + stem, true);
         let kind = crate::app::git::form::FormKind::SaveAsPath(id);
-        self.show_form_dialog(kind, field, crate::layout::DialogPart::Branch);
+        self.show_form_dialog(kind, field, winc_layout::DialogPart::Branch);
     }
 
     /// 系统面板无法打开时，使用应用内的目录面板。其他选择按取消处理，并说明原因。
@@ -429,7 +429,7 @@ impl App {
 
     /// 处理系统面板的选择结果：`path` 为选中的路径，用户取消时为 `None`。
     pub(in crate::app) fn on_picked(&mut self, kind: Pick, path: Option<PathBuf>) {
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
         {
             self.window.file_dialog = None;
         }

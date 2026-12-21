@@ -1,7 +1,7 @@
 //! 提交视图的布局：标题行、分支行、更改列表、提交卡片各自的位置。
 
 use super::*;
-use crate::layout::PANEL_FIELD;
+use winc_layout::PANEL_FIELD;
 
 /// 分支一组上面（标题、改动列表和提交卡片）至少留的高度（逻辑像素）。
 const UPPER_MIN: f32 = 220.0;

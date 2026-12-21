@@ -6,7 +6,7 @@ use winc_i18n::t;
 
 use super::*;
 use crate::app::input::context_menu::{MenuCommand, MenuEntry};
-use crate::keymap::Action;
+use winc_keymap::Action;
 
 /// 是否在顶栏左端画菜单按钮：Windows 和 Linux 没有系统菜单栏，命令菜单只能从这里打开。
 pub(crate) const IN_WINDOW: bool = cfg!(any(windows, target_os = "linux"));
@@ -57,6 +57,7 @@ pub(in crate::app) const MENUS: [&[Option<Action>]; 5] = {
             Some(GoToLine),
             Some(GoToSymbol),
             Some(GoToDefinition),
+            Some(GoToDefinitionBeside),
         ],
         &[
             Some(ShowCommands),
@@ -65,6 +66,7 @@ pub(in crate::app) const MENUS: [&[Option<Action>]; 5] = {
             Some(ShowFiles),
             Some(ShowOutline),
             Some(ToggleTerminal),
+            Some(ShowDebugPanel),
             Some(GitShowLog),
             None,
             Some(SplitRight),
