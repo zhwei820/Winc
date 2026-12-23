@@ -230,10 +230,15 @@ fn draw_empty(
     let p = &*app.palette;
     let list = parts.list;
     let (label, detail, upstream) = next_step(app);
+    // 下面的抽屉展开时列表很矮，按侧栏居中会把说明和按钮挤出列表：改为在列表内居中。
+    const BELOW_CENTER: f32 = 100.0;
+    let span = Some(sidebar_span(app))
+        .filter(|span| span.y + span.h * 0.45 + BELOW_CENTER <= list.bottom())
+        .unwrap_or(list);
     let bottom = draw_empty_state(
         app,
         frame,
-        (list, sidebar_span(app)),
+        (list, span),
         t!("git-commit-view-empty"),
         detail.as_deref(),
     );
