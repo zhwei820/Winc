@@ -144,6 +144,9 @@ impl App {
             CommitTarget::Commit => self.git_commit(),
             CommitTarget::Amend if self.git.commit.into.is_some() => self.cancel_commit_into(),
             CommitTarget::Amend => self.toggle_amend(),
+            CommitTarget::NextStep if self.can_publish_to_github() => {
+                self.open_github_publish_dialog();
+            }
             CommitTarget::NextStep => self.git_sync(),
             CommitTarget::InitRepository => self.git_init(),
             CommitTarget::CloneRepository => self.open_clone_dialog(),

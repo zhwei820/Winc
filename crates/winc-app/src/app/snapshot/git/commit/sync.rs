@@ -109,3 +109,70 @@ fn a_rewritten_branch_is_not_force_pushed_without_confirmation() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&remote);
 }
+
+/// 没有远程的仓库：空状态的按钮打开创建 GitHub 仓库的对话框，默认私有；推送时提示同一入口。
+/// 不提交对话框：测试机上登录了 `gh` 时会真的创建仓库。
+#[test]
+fn a_repository_without_a_remote_offers_to_publish_to_github() {
+    let Some((mut app, root)) = git_app("git-no-remote", false) else {
+        return;
+    };
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-q", "-m", "one"]);
+    app.git_refresh();
+    app.run_action(Action::ShowCommit);
+    paint(&mut app);
+    assert_eq!(app.git_sync_state(), SyncState::NoRemote);
+    let offered =
+        |app: &App| (app.hits.commit.iter()).any(|(_, target)| *target == CommitTarget::NextStep);
+    assert!(offered(&app));
+
+    app.press_commit(CommitTarget::NextStep);
+    paint(&mut app);
+    let dialog = app.overlays.form_dialog.as_ref().unwrap();
+    assert_eq!(dialog.kind, FormKind::GithubPublish);
+    assert!(dialog.checkout && app.form_plan(dialog).enabled);
+    let (_, private) = app.dialog_layout().options[0];
+    app.click_form_dialog(private.x + 4.0, private.y + private.h / 2.0);
+    assert!(!app.overlays.form_dialog.as_ref().unwrap().checkout);
+    app.edit_field(|field| {
+        field.set_text("笔记");
+        true
+    });
+    let dialog = app.overlays.form_dialog.as_ref().unwrap();
+    assert!(app.form_plan(dialog).problem.is_some());
+    app.close_form_dialog();
+
+    app.run_branch_command(crate::app::MenuCommand::GitPush);
+    assert!(app.overlays.form_dialog.is_none());
+    assert_eq!(
+        app.notices.action(),
+        Some(&crate::app::NoticeAction::GitPublish)
+    );
+
+    git_in(
+        &root,
+        &["remote", "add", "origin", "https://example.com/a.git"],
+    );
+    app.git_refresh();
+    paint(&mut app);
+    assert_eq!(app.git_sync_state(), SyncState::Publish);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 截图：没有远程时的提交视图和创建 GitHub 仓库的对话框。
+#[test]
+#[ignore]
+fn shoot_github_publish() {
+    let Some((mut app, root)) = git_app("git-no-remote-shot", false) else {
+        return;
+    };
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-q", "-m", "one"]);
+    app.git_refresh();
+    app.run_action(Action::ShowCommit);
+    shoot(&mut app, "git-no-remote");
+    app.press_commit(CommitTarget::NextStep);
+    shoot(&mut app, "git-github-publish");
+    let _ = std::fs::remove_dir_all(&root);
+}

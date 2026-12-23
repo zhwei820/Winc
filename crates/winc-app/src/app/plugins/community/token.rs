@@ -1,9 +1,9 @@
-//! 读取 GitHub 仓库说明、推送被拒绝后创建 fork 时使用的令牌：查找来源、本次运行内的缓存，
+//! 读取 GitHub 仓库说明、创建 fork 和仓库时使用的令牌：查找来源、本次运行内的缓存，
 //! 以及插件页中的「GitHub 令牌」一项。
 //!
 //! 来源依次为在「GitHub 令牌」中保存到系统凭据存储的令牌，环境变量 `GH_TOKEN`、`GITHUB_TOKEN`，
 //! 以及已登录的 GitHub CLI（`gh auth token`），取第一个找到的。查找只在发出请求的后台线程中
-//! 进行，结果缓存到本次运行结束或令牌设置改变为止。令牌只用于仓库说明和创建 fork 的请求，不传给索引或插件。
+//! 进行，结果缓存到本次运行结束或令牌设置改变为止。令牌只用于仓库说明、创建 fork 和仓库的请求，不传给索引或插件。
 
 use std::io::{BufRead, Read};
 use std::process::{Command, Stdio};
@@ -19,10 +19,10 @@ use crate::credentials;
 /// 读取令牌的环境变量，按先后顺序。
 const ENV_NAMES: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
 
-/// 等待 `gh auth token` 结束的上限。
+/// 等待 `gh` 结束的上限。
 const GH_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// `gh auth token` 结束后等待读完输出的最短时间。
+/// `gh` 结束后等待读完输出的最短时间。
 const GH_OUTPUT_GRACE: Duration = Duration::from_millis(200);
 
 /// 令牌的长度上限（字节）。
@@ -130,13 +130,26 @@ fn forget_cached() {
 }
 
 /// 运行 `gh auth token` 读取 GitHub CLI 已登录账号的令牌。
+fn gh_auth_token() -> Option<String> {
+    gh_line(&["auth", "token", "--hostname", "github.com"])
+}
+
+/// GitHub CLI 是否设为经 SSH 访问 `github.com`；没有安装 `gh` 时为假（用 HTTPS）。
+///
+/// 会运行 `gh`：只在后台线程调用。
+pub(crate) fn gh_prefers_ssh() -> bool {
+    gh_line(&["config", "get", "git_protocol", "--host", "github.com"])
+        .is_some_and(|protocol| protocol.trim() == "ssh")
+}
+
+/// 运行 `gh args`，返回输出的第一行。
 ///
 /// 不在终端中询问，不检查新版本。没有安装、没有登录、以失败结束或超过 [`GH_TIMEOUT`] 时返回
 /// `None`，超时的进程被结束。
-fn gh_auth_token() -> Option<String> {
+fn gh_line(args: &[&str]) -> Option<String> {
     let mut command = gh_command()?;
     command
-        .args(["auth", "token", "--hostname", "github.com"])
+        .args(args)
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
         .stdin(Stdio::null())
@@ -144,7 +157,7 @@ fn gh_auth_token() -> Option<String> {
         .stderr(Stdio::null());
     let mut child = command.spawn().ok()?;
     let stdout = child.stdout.take()?;
-    // 另起线程读输出的第一行，即令牌：输出超过管道的容量时，进程等不到有人读就不会结束。
+    // 另起线程读输出的第一行：输出超过管道的容量时，进程等不到有人读就不会结束。
     let (send, output) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut bytes = Vec::new();

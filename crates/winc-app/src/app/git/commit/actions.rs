@@ -121,7 +121,8 @@ impl App {
         }
     }
 
-    /// 点击同步控件：有差异时同步，没有上游时发布，其余时候获取远程更新。
+    /// 点击同步控件：有差异时同步，没有上游时发布，没有远程时提示发布到 GitHub，其余时候获取
+    /// 远程更新。
     ///
     /// 会推送的发布和同步先确认（[`App::ask_push`]）；只拉取时不确认。
     pub(in crate::app) fn git_sync(&mut self) {
@@ -129,7 +130,8 @@ impl App {
             SyncState::Publish => self.run_branch_command(MenuCommand::GitPush),
             SyncState::Push(_) | SyncState::Both { .. } => self.ask_push(PushIntent::Sync),
             SyncState::Pull(_) => self.run_git_sync(false),
-            SyncState::NoRemote | SyncState::Hidden | SyncState::InSync | SyncState::Unmapped => {
+            SyncState::NoRemote => self.offer_github_publish(),
+            SyncState::Hidden | SyncState::InSync | SyncState::Unmapped => {
                 self.run_branch_command(MenuCommand::GitFetch);
             }
         }
@@ -184,7 +186,7 @@ impl App {
         }
         let origin = self.git.remotes.iter().find(|r| *r == "origin");
         let Some(remote) = origin.or(self.git.remotes.first()).cloned() else {
-            self.notify(NoticeKind::Warning, t!("git-push-no-remote"));
+            self.offer_github_publish();
             return;
         };
         let (name, publish) = (branch.name, branch.upstream.is_none());

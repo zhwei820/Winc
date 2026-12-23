@@ -22,6 +22,7 @@ pub(crate) mod location_picker;
 pub(crate) mod log;
 pub(crate) mod merge;
 pub(crate) mod panel;
+mod publish;
 pub(crate) mod question;
 pub(crate) mod rebase;
 mod refresh;

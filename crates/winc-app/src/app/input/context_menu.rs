@@ -600,6 +600,8 @@ pub enum MenuCommand {
     GitPullMerge,
     /// 添加远程仓库。
     GitAddRemote,
+    /// 在 GitHub 上创建仓库并推送过去。
+    GitPublishGithub,
     /// 对第几个远程仓库做的事。
     GitRemote(crate::app::git::branch::RemoteOp, usize),
     /// Git：推送当前分支。

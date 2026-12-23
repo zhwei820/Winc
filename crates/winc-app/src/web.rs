@@ -439,10 +439,10 @@ pub(crate) fn fetch_secret(
     timeout: u64,
     limit: Option<u64>,
 ) -> Result<Vec<u8>, SecretFailure> {
-    secret_request(url, headers, secret, (timeout, limit), false)
+    secret_request(url, headers, secret, (timeout, limit), None)
 }
 
-/// 同 [`fetch_secret`]，但以 `POST` 发出空的 JSON 对象作为请求体。
+/// 同 [`fetch_secret`]，但以 `POST` 发出请求体 `body`（JSON）。`body` 会出现在进程列表中，不能含机密。
 ///
 /// # Errors
 ///
@@ -451,10 +451,11 @@ pub(crate) fn post_secret(
     url: &str,
     headers: &[&str],
     secret: &str,
+    body: &str,
     timeout: u64,
     limit: Option<u64>,
 ) -> Result<Vec<u8>, SecretFailure> {
-    secret_request(url, headers, secret, (timeout, limit), true)
+    secret_request(url, headers, secret, (timeout, limit), Some(body))
 }
 
 fn secret_request(
@@ -462,12 +463,12 @@ fn secret_request(
     headers: &[&str],
     secret: &str,
     (timeout, limit): (u64, Option<u64>),
-    post: bool,
+    body: Option<&str>,
 ) -> Result<Vec<u8>, SecretFailure> {
     let mut curl = curl_request(headers, timeout, limit);
     let proxied = winc_editor::proxy::configured(&curl);
-    if post {
-        curl.args(["--request", "POST", "--data", "{}"]);
+    if let Some(body) = body {
+        curl.args(["--request", "POST", "--data-raw", body]);
     }
     let spawned = curl
         .args(["--max-redirs", "0", "--config", "-"])

@@ -49,7 +49,7 @@ pub(crate) struct QuestionView {
     pub inputs: Vec<QuestionInput>,
     /// 主按钮的文字。
     pub confirm: &'static str,
-    /// 记住答复的勾选框文字；请求不提供记住时不显示。
+    /// 勾选框的文字：记住答复（请求不提供记住时不显示），或新仓库是否私有。
     pub remember: &'static str,
 }
 
@@ -200,6 +200,22 @@ impl QuestionView {
                 confirm: t!("git-remote-add-button"),
                 remember: "",
             },
+        }
+    }
+
+    /// 返回在 GitHub 上创建仓库的对话框内容：名称和是否私有。
+    pub(super) fn github_publish() -> QuestionView {
+        QuestionView {
+            title: t!("git-github-title").to_owned(),
+            message: Some(t!("git-github-message").to_owned()),
+            message_lines: 1,
+            values: Vec::new(),
+            inputs: vec![QuestionInput {
+                label: t!("common-dialog-name"),
+                placeholder: t!("git-github-name-placeholder"),
+            }],
+            confirm: t!("git-form-create"),
+            remember: t!("git-github-private"),
         }
     }
 

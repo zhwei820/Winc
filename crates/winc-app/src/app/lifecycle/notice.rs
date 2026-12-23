@@ -57,6 +57,8 @@ pub enum NoticeAction {
     GitOutput,
     /// 「创建 Fork 并推送…」：推送因没有 GitHub 仓库的写权限被拒绝，fork 到自己的账号后推送。
     GitFork(Box<crate::app::git::fork::ForkRequest>),
+    /// 「发布到 GitHub…」：要推送而仓库没有远程，在 GitHub 上创建仓库。
+    GitPublish,
     /// 「创建 Pull Request」：在浏览器中打开从 fork 发起拉取请求的网页。
     OpenPullRequest(String),
     /// 「信任此仓库…」：操作因这个仓库的配置不可信而被拒绝，再次询问是否信任。
@@ -173,6 +175,7 @@ impl NoticeAction {
             NoticeAction::OpenProject(_) => t!("workspace-notice-open-project"),
             NoticeAction::TrustGitRepository(_) => t!("workspace-notice-trust-repository"),
             NoticeAction::GitFork(_) => t!("git-fork-action"),
+            NoticeAction::GitPublish => t!("git-github-publish"),
             NoticeAction::OpenPullRequest(_) => t!("git-fork-pull-request"),
             NoticeAction::NewTerminal => t!("cmd-new-terminal"),
             NoticeAction::GrantPluginPermissions(_) | NoticeAction::AllowProjectPlugin(_) => {
@@ -500,6 +503,7 @@ impl App {
             NoticeAction::GitOutput => self.show_git_output(),
             NoticeAction::TrustGitRepository(root) => self.review_git_trust(&root),
             NoticeAction::GitFork(request) => self.ask_git_fork(*request),
+            NoticeAction::GitPublish => self.open_github_publish_dialog(),
             NoticeAction::Reconnect(folder) => {
                 self.reopen_remote(&folder);
             }

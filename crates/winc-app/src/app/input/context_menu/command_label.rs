@@ -182,6 +182,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::GitPullRebase => t!("menu-git-pull-rebase"),
         MenuCommand::GitPullMerge => t!("menu-git-pull-merge"),
         MenuCommand::GitAddRemote => t!("git-remote-add"),
+        MenuCommand::GitPublishGithub => t!("git-github-publish"),
         MenuCommand::GitRemote(op, _) => op.label(),
         MenuCommand::PickerTag(None, _) => t!("git-branch-checkout"),
         MenuCommand::PickerTag(Some(op), _) => op.label(),

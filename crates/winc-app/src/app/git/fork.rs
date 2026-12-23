@@ -21,11 +21,11 @@ use crate::web::{Failure, SecretFailure};
 /// GitHub 仓库网页的前缀，[`WebRepo::of`] 给出的 `base` 以它开头。
 const GITHUB: &str = "https://github.com/";
 
-/// 创建 fork 的接口请求的等待上限（秒）。
-const API_TIMEOUT: u64 = 30;
+/// 创建 fork、仓库的接口请求的等待上限（秒）。
+pub(super) const API_TIMEOUT: u64 = 30;
 
 /// 接口回应的大小上限（字节）。回应含上游仓库的完整信息，通常几十 KB。
-const API_LIMIT: u64 = 1 << 20;
+pub(super) const API_LIMIT: u64 = 1 << 20;
 
 /// 等 fork 可以推送的上限。GitHub 在后台复制仓库，大仓库要几十秒；过了上限仍然推送，失败时
 /// 再推一次即可（fork 已经在，远程也已加好）。
@@ -53,15 +53,15 @@ impl ForkRequest {
     }
 }
 
-/// 接口创建（或找到已有）的 fork。
+/// 接口创建的仓库，或创建（找到已有）的 fork。
 #[derive(Debug, PartialEq, Eq)]
-struct Created {
-    /// fork 所在的账号。
+pub(super) struct Created {
+    /// 仓库所在的账号。
     login: String,
     /// `<账号>/<仓库名>`。同名仓库已存在时 GitHub 会另起名字，不一定与上游同名。
-    full_name: String,
-    clone_url: String,
-    ssh_url: String,
+    pub(super) full_name: String,
+    pub(super) clone_url: String,
+    pub(super) ssh_url: String,
 }
 
 impl App {
@@ -174,7 +174,7 @@ fn create_fork(token: &GithubToken, owner: &str, repo: &str) -> Result<Created, 
         "Accept: application/vnd.github+json",
         "X-GitHub-Api-Version: 2022-11-28",
     ];
-    let body = crate::web::post_secret(&url, &headers, &header, API_TIMEOUT, Some(API_LIMIT))
+    let body = crate::web::post_secret(&url, &headers, &header, "{}", API_TIMEOUT, Some(API_LIMIT))
         .map_err(|failure| match failure {
             SecretFailure::NoCurl => t!("git-fork-no-curl").to_owned(),
             // 仓库改过名或换了主人：接口要求重定向，令牌不随重定向发出。
@@ -186,9 +186,9 @@ fn create_fork(token: &GithubToken, owner: &str, repo: &str) -> Result<Created, 
     parse_created(&body).ok_or_else(|| t!("net-invalid").to_owned())
 }
 
-/// 解析创建 fork 的回应。账号、仓库名不合规，或地址不在 `github.com` 上时返回 `None`：这些
+/// 解析创建 fork 或仓库的回应。账号、仓库名不合规，或地址不在 `github.com` 上时返回 `None`：这些
 /// 值要写进远程配置和网址。
-fn parse_created(body: &[u8]) -> Option<Created> {
+pub(super) fn parse_created(body: &[u8]) -> Option<Created> {
     let json = Json::parse(std::str::from_utf8(body).ok()?)?;
     let text = |key: &str| json.get(key).and_then(Json::as_str).map(str::to_owned);
     let login = json.get("owner")?.get("login")?.as_str()?.to_owned();
@@ -234,7 +234,7 @@ fn owner_repo(path: &str) -> Option<(String, String)> {
 }
 
 /// GitHub 的账号名、仓库名只含字母、数字和 `-_.`；`.`、`..` 不是仓库名。
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     let allowed = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
     !name.is_empty()
         && name.len() <= 100

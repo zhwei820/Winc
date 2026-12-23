@@ -360,6 +360,9 @@ pub(crate) fn branch_menu(
     if !remotes.is_empty() {
         items.push(MenuEntry::Separator);
     }
+    if remotes.is_empty() {
+        items.push(MenuEntry::Item(GitPublishGithub, !busy));
+    }
     items.push(MenuEntry::Item(GitAddRemote, !busy));
     entries.push(MenuEntry::Submenu(t!("git-remotes-menu").to_owned(), items));
     entries
@@ -583,7 +586,7 @@ impl App {
             .or(self.git.remotes.first());
         let remote = self.git.publish_remote.clone().or(fallback.cloned());
         if remote.is_none() {
-            self.notify(NoticeKind::Warning, t!("git-push-no-remote"));
+            self.offer_github_publish();
         }
         remote.map(PushIntent::Publish)
     }
@@ -671,6 +674,7 @@ impl App {
                 });
             }
             GitAddRemote => self.open_remote_dialog(None),
+            GitPublishGithub => self.open_github_publish_dialog(),
             GitRemote(op, i) => {
                 let Some(remote) = self.git.remote_list.get(i).cloned() else {
                     return;
@@ -1475,7 +1479,11 @@ impl App {
             match done.result {
                 Ok((_, Then::ConfirmRemove(check))) => self.confirm_remove_worktree(check),
                 Ok((_, Then::ConfirmForcePush(count))) => self.confirm_force_push(count),
-                Ok((_, Then::Warn(warning))) => self.notify(NoticeKind::Warning, warning),
+                Ok((_, Then::Warn(warning))) => {
+                    self.notify(NoticeKind::Warning, warning);
+                    // 部分完成的操作可能已经改了远程。
+                    self.git_refresh();
+                }
                 Ok((_, Then::RebasePlan(plan))) => self.open_rebase_dialog(*plan),
                 Ok((_, Then::History(loaded))) => self.history_loaded(*loaded),
                 Ok((_, Then::ConfirmForceDelete(name, also_remote))) => {

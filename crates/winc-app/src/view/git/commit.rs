@@ -308,9 +308,9 @@ fn draw_no_repository(
     }
 }
 
-/// 没有改动时的下一步：按钮上的动作（和上游一致、没有远程或这时不同步时为 `None`）、写在标题
-/// 下面的当前分支与上游的关系（没有远程时为 `None`：标题已经说明没有更改，不再重复），以及
-/// 上游的名字（没有上游时为 `None`）。
+/// 没有改动时的下一步：按钮上的动作（和上游一致或这时不同步时为 `None`）、写在标题下面的当前
+/// 分支与上游的关系，以及上游的名字（没有上游时为 `None`）。没有远程时是发布到 GitHub，没有可以
+/// 发布的提交时都为 `None`。
 fn next_step(app: &App) -> (Option<String>, Option<String>, Option<&str>) {
     let upstream = (app.git.branches.iter())
         .find(|b| b.current)
@@ -334,6 +334,10 @@ fn next_step(app: &App) -> (Option<String>, Option<String>, Option<&str>) {
         ),
         SyncState::InSync => (None, t!("git-commit-empty-in-sync").to_owned()),
         SyncState::Unmapped => (None, t!("git-commit-empty-unmapped").to_owned()),
+        SyncState::NoRemote if app.can_publish_to_github() => (
+            Some(t!("git-github-publish")),
+            t!("git-push-no-remote").to_owned(),
+        ),
         SyncState::NoRemote | SyncState::Hidden => return (None, None, None),
     };
     (action.map(str::to_owned), Some(relation), upstream)

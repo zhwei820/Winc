@@ -49,6 +49,8 @@ pub(crate) enum FormKind {
     Tag { at: String },
     /// 添加远程仓库，或修改 `editing` 的地址。
     Remote { editing: Option<String> },
+    /// 在 GitHub 上创建仓库：名称，是否私有（借用 `checkout` 一项），见 [`super::publish`]。
+    GithubPublish,
     /// 在 Git 日志中转到一个提交：输入提交号、分支名或标签名。
     GoToRevision,
     /// 把 Git 日志中的提交 `commit` 与输入的提交号、分支名或标签名比较。
@@ -81,6 +83,7 @@ impl FormKind {
                 | Self::Branch { .. }
                 | Self::Tag { .. }
                 | Self::Remote { .. }
+                | Self::GithubPublish
                 | Self::GoToRevision
                 | Self::CompareRevision { .. }
                 | Self::Rebase(..)
@@ -137,6 +140,7 @@ impl FormKind {
         match self {
             FormKind::Question(prompt, origin) => Some(QuestionView::of(prompt, origin.as_deref())),
             FormKind::Remote { editing } => Some(QuestionView::remote(editing.as_deref())),
+            FormKind::GithubPublish => Some(QuestionView::github_publish()),
             FormKind::Tag { at } => Some(QuestionView::new_tag(at)),
             FormKind::Connect => Some(QuestionView::connect()),
             FormKind::ForwardPort(target) => Some(QuestionView::forward_port(target.as_str())),
@@ -510,7 +514,7 @@ impl App {
                 view.message_lines,
                 view.values.len(),
                 view.inputs.len(),
-                self.question_remembers(),
+                self.question_remembers() || matches!(kind, FormKind::GithubPublish),
             ),
             Some(FormKind::Branch { .. }) => {
                 let options: &[DialogPart] =
@@ -584,6 +588,7 @@ impl App {
             FormKind::Remote { editing } => {
                 self.remote_plan(editing.as_deref(), dialog.name.text(), dialog.second.text())
             }
+            FormKind::GithubPublish => self.github_publish_plan(dialog.name.text()),
             FormKind::Tag { .. } => self.tag_plan(dialog.name.text()),
             FormKind::Connect => self.connect_plan(dialog),
             FormKind::ForwardPort(_) => self.forward_port_plan(dialog),
@@ -955,6 +960,7 @@ impl App {
             }
             FormKind::Rebase(_) => self.submit_rebase(),
             FormKind::Remote { editing } => self.submit_remote(editing),
+            FormKind::GithubPublish => self.submit_github_publish(),
             FormKind::WorktreeCommit(form) => self.submit_worktree_commit(*form),
             FormKind::Tag { at } => {
                 let name = dialog.name.text().to_owned();
