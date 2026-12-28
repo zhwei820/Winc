@@ -15,7 +15,7 @@ const VENV: &str = ".venv";
 ///
 /// Poetry 管理的项目（有 `poetry.lock`）把环境放在别处，不算。
 pub(super) fn wants_venv(dir: &Path) -> bool {
-    if winc_config::python_tool(dir) == Some("poetry run python") {
+    if fs::is_file(dir.join("poetry.lock")) && !fs::is_file(dir.join("uv.lock")) {
         return false;
     }
     let Ok(entries) = fs::read_dir(dir) else {

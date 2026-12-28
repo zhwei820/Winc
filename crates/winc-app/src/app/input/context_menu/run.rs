@@ -962,6 +962,7 @@ impl App {
                 MenuCommand::CopyPath => self.copy_paths(&selection, false),
                 MenuCommand::CopyRelativePath => self.copy_paths(&selection, true),
                 MenuCommand::CopyFileName => self.copy_file_names(&selection),
+                MenuCommand::Duplicate => self.duplicate_entries(self.tree_targets()),
                 MenuCommand::CopyAsPrompt => self.copy_as_prompt(selection),
                 _ => {}
             }
@@ -1040,6 +1041,7 @@ impl App {
             MenuCommand::CopyRelativePath => self.copy_path(&target, true),
             MenuCommand::CopyFileName => self.copy_file_names(&[target]),
             MenuCommand::CopyAsPrompt if path.is_some() => self.copy_as_prompt(vec![target]),
+            MenuCommand::Duplicate if path.is_some() => self.duplicate_entries(vec![target]),
             MenuCommand::Rename => self.start_rename(&target),
             MenuCommand::Delete => self.ask_delete(&target),
             MenuCommand::Cut => self.cut_entries(std::slice::from_ref(&target)),

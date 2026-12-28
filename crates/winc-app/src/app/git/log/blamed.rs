@@ -39,6 +39,7 @@ impl App {
                 new: commit.oid,
                 files: Vec::new(),
                 spans: Vec::new(),
+                from_branches: false,
             };
             let title = format!("{name} · {}", source.version);
             let mut at = 0;

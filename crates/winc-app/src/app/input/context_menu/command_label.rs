@@ -48,6 +48,7 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::CopyFileName => t!("cmd-copy-file-name"),
         MenuCommand::CopyAsPrompt => t!("menu-copy-as-prompt"),
         MenuCommand::CopyReference => t!("cmd-copy-reference"),
+        MenuCommand::Duplicate => t!("menu-duplicate"),
         MenuCommand::Rename => t!("cmd-rename-file"),
         MenuCommand::Delete => t!("cmd-delete-file"),
         MenuCommand::Download => t!("menu-download"),

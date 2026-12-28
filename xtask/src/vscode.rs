@@ -25,7 +25,7 @@ pub fn import(args: &[String]) -> Result<bool, String> {
         .or_else(default_user_dir)
         .ok_or("找不到 VS Code 的 User 目录，用 --from 指定")?;
     let mut folders = opened_folders(&user.join("workspaceStorage"))?;
-    folders.sort_by(|a, b| b.1.cmp(&a.1));
+    folders.sort_by_key(|folder| std::cmp::Reverse(folder.1));
     println!(
         "VS Code（{}）打开过 {} 个本机文件夹",
         user.display(),

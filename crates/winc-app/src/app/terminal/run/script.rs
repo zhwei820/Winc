@@ -8,7 +8,6 @@ use winc_config::RunConfig;
 use super::{RunEntry, ShellKind, launch_kind, powershell_single, quote};
 use crate::app::App;
 use crate::app::terminal::helper::{Integration, default_shell_applies, launch, os_bytes};
-use crate::app::terminal::python::found::auto_venv;
 
 /// 脚本的种类，决定交给哪个程序运行（见 [`script_kind`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

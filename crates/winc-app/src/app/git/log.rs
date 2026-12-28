@@ -1115,7 +1115,7 @@ impl App {
 
     /// 打开 `source` 的差异的地方是否还在：所在仓库的日志开着，或从分支树打开且仍是当前仓库。
     pub(super) fn log_diff_live(&self, source: &LogDiffSource) -> bool {
-        self.log_open_in(&source.root)
+        self.log_diff_open(source)
             || (source.from_branches && self.git.root.as_deref() == Some(source.root.as_path()))
     }
 
@@ -1463,6 +1463,7 @@ mod tests {
             new: "abc".to_owned(),
             worktree: false,
             merge: false,
+            blamed: false,
             version: "abc".to_owned(),
             subject: String::new(),
             detail: String::new(),

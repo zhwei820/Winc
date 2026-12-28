@@ -201,6 +201,36 @@ fn rename_in_the_tree_moves_open_documents() {
 }
 
 #[test]
+fn duplicate_in_the_tree_copies_beside_the_source_without_overwriting() {
+    let dir = search_folder("ctx-duplicate");
+    let mut app = app_with(&dir, false);
+    app.open_path(&dir.join("src/main.rs"));
+    paint(&mut app);
+    let root = app.editor.workspace.as_ref().unwrap().root.clone();
+    let source = std::fs::read(root.join("src/main.rs")).unwrap();
+
+    for name in ["main 副本.rs", "main 副本 2.rs"] {
+        let at = tree_row_center(&app, row_of(&app, "main.rs"));
+        right_click(&mut app, at);
+        app.run_menu_command(MenuCommand::Duplicate);
+        assert_eq!(std::fs::read(root.join("src").join(name)).unwrap(), source);
+        let ws = app.editor.workspace.as_ref().unwrap();
+        assert_eq!(ws.selection(), [root.join("src").join(name)]);
+        paint(&mut app);
+    }
+    assert_eq!(std::fs::read(root.join("src/main.rs")).unwrap(), source);
+
+    // 多选时各自在原来的目录中创建副本，目录连同内容一起复制。
+    let both = [root.join("src"), root.join("Cargo.toml")];
+    app.editor.workspace.as_mut().unwrap().select_paths(&both);
+    app.run_tree_command(MenuCommand::Duplicate, Some(both[0].clone()));
+    assert!(root.join("src 副本/main.rs").is_file());
+    assert!(root.join("Cargo 副本.toml").is_file());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn delete_from_the_tree_closes_clean_tabs_and_keeps_dirty_ones() {
     let dir = search_folder("ctx-delete");
     let mut app = app_with(&dir, false);

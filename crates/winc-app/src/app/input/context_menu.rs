@@ -247,6 +247,8 @@ pub enum MenuCommand {
     CopyAsPrompt,
     /// 编辑区：复制 `路径:行`。
     CopyReference,
+    /// 在原处为文件树中的文件或目录各创建一个副本。
+    Duplicate,
     Rename,
     Delete,
     /// 文件树里多选时：在编辑区打开选中的各个文件（目录跳过）；搜索结果里：打开这一行所在的

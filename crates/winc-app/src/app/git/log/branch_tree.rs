@@ -308,6 +308,7 @@ impl App {
             new: commit.oid.clone(),
             worktree: false,
             merge: commit.parents.len() == 2,
+            blamed: false,
             version: short(&commit.oid).to_owned(),
             subject: commit.subject.clone(),
             detail: format!("{} · {}", commit.author, commit.local),

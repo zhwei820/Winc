@@ -348,7 +348,12 @@ pub fn tree_menu(
     if kind.is_some() {
         menu.extend([Item(CopyRelativePath, true), Item(CopyFileName, true)]);
         menu.push(Item(CopyAsPrompt, true));
-        menu.extend([Separator, Item(Rename, true), Item(Delete, true)]);
+        menu.extend([
+            Separator,
+            Item(Duplicate, true),
+            Item(Rename, true),
+            Item(Delete, true),
+        ]);
     }
     menu
 }
@@ -404,7 +409,7 @@ pub fn tree_selection_menu(files: usize, remote: bool) -> Vec<MenuEntry> {
         Item(CopyFileName, true),
     ]);
     menu.push(Item(CopyAsPrompt, true));
-    menu.extend([Separator, Item(Delete, true)]);
+    menu.extend([Separator, Item(Duplicate, true), Item(Delete, true)]);
     menu
 }
 

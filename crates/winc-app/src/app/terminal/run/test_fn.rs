@@ -257,6 +257,8 @@ fn go_config(tests: &[TestFn], name: String, path: &Path, folder: &Path) -> Opti
         args,
         cwd: cwd_in(path.parent()?, folder),
         env: Vec::new(),
+        depends_on: Vec::new(),
+        depends_order: Default::default(),
     })
 }
 
@@ -342,6 +344,8 @@ fn rust_config(test: &TestFn, path: &Path, folder: &Path) -> Option<RunConfig> {
         args,
         cwd: cwd_in(package, folder),
         env: Vec::new(),
+        depends_on: Vec::new(),
+        depends_order: Default::default(),
     })
 }
 
@@ -422,6 +426,7 @@ impl App {
             detected: false,
             install: None,
             debug: false,
+            code: false,
         };
         let (id, dirty) = (doc.id, doc.is_dirty());
         if dirty && !self.write_document(id, None, true) {
@@ -461,6 +466,7 @@ impl App {
             detected: false,
             install: None,
             debug: false,
+            code: false,
         })
     }
 }

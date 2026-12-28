@@ -789,6 +789,25 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         &mut status_hits,
     );
 
+    // SOL 价格（`editor.solPrice`）：涨绿跌红，取价失败时灰着显示上一次的价格。点击立即重取。
+    let mut price_items = Vec::new();
+    let label = app.link.shared.sol_price.borrow().label();
+    if let Some(label) = label.filter(|_| app.sol_price_enabled()) {
+        price_items.push((StatusKey::SolPrice, label, Some(StatusItem::SolPrice)));
+    }
+    draw_group(
+        frame,
+        app,
+        &mut motion,
+        animate,
+        &[StatusKey::SolPrice],
+        price_items,
+        1.0,
+        bar,
+        &mut right,
+        &mut status_hits,
+    );
+
     // Git 模块开着、目录在仓库里时是工作树（有多个位置时）和分支名，分支名有上游时跟着领先落后的
     // 提交数，有分支操作在跑时跟着在做什么。点击弹出系统菜单。开关模块、换仓库时淡入淡出
     // （`App::track_modules`），消失途中用最后绘制的分支名。排在文档信息右侧：光标位置、选区和字数

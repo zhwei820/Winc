@@ -1077,6 +1077,7 @@ impl App {
                 self.close_folder_now();
                 if let Some(target) = disconnect {
                     winc_backend::remote::disconnect(&target);
+                    crate::app::remote::passwords::forget_session(target.as_str());
                 }
             }
         }

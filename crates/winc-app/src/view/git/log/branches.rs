@@ -448,7 +448,7 @@ fn draw_branch_row(
             let ink = git_color(p, changed.change);
             let text = (name.as_str(), Some(letter.as_str()));
             let out = draw_named(app, frame, line, (key, false, text, ink), icon, &[]);
-            draw_file_icon(frame, p, (icon + 1.5, cy), &name, line.clip);
+            draw_file_icon(frame, app, (icon + 1.5, cy), &name, line.clip);
             out
         }
         BranchRow::TreeNote { text, depth } => {

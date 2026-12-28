@@ -311,7 +311,12 @@ impl Screen<'_> {
             prefix: std::cell::OnceCell::new(),
         };
 
-        self.draw_gutter(frame, &row, number, (lsp_actions, http_hits, test_hits, note_hits));
+        self.draw_gutter(
+            frame,
+            &row,
+            number,
+            (lsp_actions, http_hits, test_hits, note_hits),
+        );
         self.draw_guides(
             frame,
             &row,

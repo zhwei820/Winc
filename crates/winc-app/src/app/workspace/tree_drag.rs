@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use winc_editor::{EntryKind, Workspace};
+use winc_editor::{EntryKind, Workspace, paste};
 use winc_i18n::t;
 
 use super::*;
@@ -498,7 +498,44 @@ impl App {
         }
     }
 
-    /// 拖进文件树的各项复制完成：刷新文件树并选中各个副本 `copies`，提示复制失败的各项。
+    /// 在后台为 `paths` 中的各项在原处创建副本，完成后选中各个副本（[`App::copied_into_tree`]）。
+    ///
+    /// 命名与粘贴相同（见 [`paste::copy_into`]）。打开的目录和附加的目录本身不创建副本：副本会在
+    /// 工作区之外。某一项失败时提示原因，其余各项仍然复制。
+    pub(in crate::app) fn duplicate_entries(&mut self, mut paths: Vec<PathBuf>) {
+        let Some(ws) = &self.editor.workspace else {
+            return;
+        };
+        paths.retain(|path| !ws.folders().any(|folder| folder == path));
+        if paths.is_empty() {
+            return;
+        }
+        let remote = paths.iter().any(|path| winc_backend::is_remote(path));
+        let copy = move |copying: &winc_editor::Copying| {
+            let (mut copies, mut failures) = (Vec::new(), Vec::new());
+            for from in &paths {
+                let Some(dir) = from.parent() else {
+                    continue;
+                };
+                match paste::copy_into(std::slice::from_ref(from), dir, copying) {
+                    Ok(copied) => copies.extend(copied),
+                    Err(_) if copying.is_cancelled() => break,
+                    Err(e) => failures.push(t!(
+                        "workspace-tree-copy-failed",
+                        name = winc_editor::display_name(from),
+                        error = e.error.to_string()
+                    )),
+                }
+            }
+            (copies, failures)
+        };
+        let done = |(copies, failures), copying| UserEvent::Copied(copies, failures, copying);
+        if let Some((copies, failures)) = self.spawn_copy(remote, false, copy, done) {
+            self.copied_into_tree(copies, failures);
+        }
+    }
+
+    /// 拖进文件树的各项或在原处创建的副本复制完成：刷新文件树并选中各个副本 `copies`，提示复制失败的各项。
     pub(in crate::app) fn copied_into_tree(&mut self, copies: Vec<PathBuf>, failures: Vec<String>) {
         for failure in failures {
             self.notify(NoticeKind::Error, failure);

@@ -708,8 +708,6 @@ impl App {
                     .flatten()
                     .map_or(size, |(_, size)| size);
                 let launch = launch(shell, dir.clone(), cfg!(windows), integrated);
-                let mut env = environment(prompt, &python, git_editor);
-                let askpass = host.as_ref().and_then(|host| ssh_askpass(host, &mut env));
                 let output = outputs_dir.as_deref().map(|outputs_dir| {
                     let saved = outputs.get(i).filter(|name| !name.is_empty());
                     output::start_output(outputs_dir, saved.map(String::as_str))
@@ -720,6 +718,7 @@ impl App {
                 let mut env = environment(base.clone(), prompt, &python, git_editor);
                 apply_agent(&mut env);
                 apply_docker(&mut env, host.as_ref(), docker_env);
+                let askpass = host.as_ref().and_then(|host| ssh_askpass(host, &mut env));
                 let spawn = ToHelper::Spawn {
                     tab: id,
                     program: launch.program,
