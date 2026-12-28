@@ -1,8 +1,9 @@
-//! 终端和运行按钮使用的 Python 环境：用户为项目选择的解释器（命令「选择 Python 解释器」，见
-//! [`picker`]），没有选择时按项目目录自动选择。
+//! 终端、调试与语言服务器使用的 Python 环境：用户为项目选择的解释器（命令「选择 Python 解释器」，
+//! 见 [`picker`]），没有选择时按项目目录自动选择。
 //!
-//! 选择按打开的这组目录记在现场里（[`winc_config::Session::python`]）。运行按钮用选择的解释器
-//! 运行脚本；新建的终端加载解释器所在的环境，选择的是不在环境中的解释器时不加载环境。远端的
+//! 选择按打开的这组目录记在现场里（[`winc_config::Session::python`]）。调试 Python 程序与内置
+//! Python 语言服务器使用选择的解释器；切换解释器时会通知运行中的服务器更新配置。新建的终端加载解释器
+//! 所在的环境，选择的是不在环境中的解释器时不加载环境。远端的
 //! 目录记的是那台主机上的路径，由那里的 shell 集成脚本加载环境。用户亲自
 //! 选择的环境不再询问；自动找到的启动目录中的环境要先同意（见 [`App::python_choices`]）。
 
@@ -50,6 +51,11 @@ impl App {
         self.current_session()?.python.clone()
     }
 
+    /// 用户为打开的这组目录选择的语言 `language` 的解释器，只有 Python 的解释器可以选择。
+    pub(in crate::app) fn chosen_interpreter(&self, language: &str) -> Option<PathBuf> {
+        self.chosen_python().filter(|_| language == "python")
+    }
+
     /// 为打开的这组目录选择解释器 `python`，`None` 表示自动选择；写入现场。
     pub(in crate::app) fn choose_python(&mut self, python: Option<PathBuf>) {
         let Some(key) = self.session_key() else {
@@ -65,6 +71,7 @@ impl App {
                 }),
             },
         );
+        self.reconfigure_lsp_settings();
     }
 
     /// 在目录 `dir` 新建的终端是否加载用户选择的环境：`dir` 是打开的某个目录或其中的目录，与
@@ -135,7 +142,11 @@ impl App {
                     }
                 }
             } else {
-                found::auto_venv(&dir)
+                found::auto_venv(&dir).or_else(|| {
+                    // 集成脚本也加载没有 `pyvenv.cfg` 的 conda 环境，同样要先询问。
+                    (found::VENV_NAMES.iter().map(|name| dir.join(name)))
+                        .find(|venv| winc_backend::fs::is_dir(venv.join("conda-meta")))
+                })
             };
             let Some(venv) = venv else {
                 // 项目里有 Python 文件却没有环境时问一次要不要建；建好后加载新建的环境。

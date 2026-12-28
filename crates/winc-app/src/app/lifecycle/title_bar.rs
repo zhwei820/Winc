@@ -91,11 +91,7 @@ impl App {
             }
             window.set_decorations(!self.window.controls);
             #[cfg(windows)]
-            crate::windows::keep_shadow(
-                window,
-                self.window.corners_supported,
-                self.window.controls,
-            );
+            crate::windows::keep_shadow(window, self.window.controls);
         }
         self.sync_window_corners();
     }
@@ -189,7 +185,7 @@ impl App {
     /// 本窗口侧栏的最小宽度：左端有窗口按钮时比 [`MIN_PANEL_WIDTH`] 宽，见
     /// [`winc_layout::min_panel_width`]。
     pub(in crate::app) fn min_panel_width(&self) -> f32 {
-        winc_layout::min_panel_width(self.left_end())
+        winc_layout::min_panel_width(self.left_end(), self.sidebar_view_count())
     }
 
     /// 顶栏两端各一组窗口按钮及其位置：左端一组在前。不绘制标题栏、全屏或那一端没有按钮时，该组的

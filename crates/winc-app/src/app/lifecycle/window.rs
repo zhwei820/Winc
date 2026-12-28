@@ -43,6 +43,7 @@ impl App {
 
     /// 处理光标离开窗口：清除悬停状态，并解除标签宽度的锁定。
     pub(crate) fn cursor_left(&mut self) {
+        self.leave_commit_drag();
         self.pointer.cursor_inside = false;
         if self.settings.hover.take().is_some() {
             self.request_redraw();
@@ -101,6 +102,9 @@ impl App {
     /// 全屏；否则先退出全屏，完成后再隐藏（[`App::finish_hiding`]）。
     pub(in crate::app) fn hide_window(&mut self) {
         self.window.hidden = true;
+        // 隐藏后窗口可能随即移除，不再收到失去焦点的事件。
+        #[cfg(target_os = "macos")]
+        self.withdraw_selection();
         #[cfg(target_os = "macos")]
         if let Some(window) = (self.window.handle.as_ref()).filter(|w| w.fullscreen().is_some())
             && (self.link.shared.others() || self.link.traffic_lights.is_some())
@@ -137,6 +141,16 @@ impl App {
     /// 打开 `targets` 里的文件（目录跳过：已经是本窗口的目录），`文件:行:列` 跳到该位置，再把
     /// 窗口切到前台。
     pub(crate) fn open_files(&mut self, targets: &[crate::cli::Target]) {
+        self.open_files_for_caller(targets, None);
+    }
+
+    /// 转交的 `--wait` 请求按实际打开的标签等待，同一文件可能同时有文本标签和插件页面。
+    pub(crate) fn open_files_for_caller(
+        &mut self,
+        targets: &[crate::cli::Target],
+        answer: Option<std::sync::mpsc::Sender<bool>>,
+    ) {
+        let mut ids = Vec::new();
         if self.window.hidden && !self.store.problems.is_empty() {
             self.refresh_config_notice(true);
         }
@@ -149,11 +163,15 @@ impl App {
                 self.open_folder(&target.path);
                 continue;
             }
-            self.open_path_or_new(&target.path);
-            self.note_opened_file(&target.path);
-            if let Some(pos) = target.pos {
-                self.jump_to_target(pos);
+            self.open_path_or_new(&target.path, target.pos);
+            if answer.is_some()
+                && let Some(doc) = self.editor.active()
+            {
+                ids.push(doc.id);
             }
+        }
+        if let Some(answer) = answer {
+            self.wait_for_tabs(ids, answer);
         }
         self.raise();
     }
@@ -169,8 +187,13 @@ impl App {
     /// 最小化时暂停显示链接：Windows 上显示链接仍随合成器的刷新回调，最小化期间不绘制，没有
     /// 一帧会将其暂停。
     pub(super) fn note_minimized(&mut self) -> bool {
-        let size = (self.window.handle.as_ref()).map(|window| window.inner_size());
-        self.window.minimized = size.is_some_and(|size| size.width == 0 || size.height == 0);
+        // Windows 上最小化的窗口内容区可能不为 0，按系统报告的状态判断。
+        self.window.minimized = self.window.handle.as_ref().is_some_and(|window| {
+            let size = window.inner_size();
+            size.width == 0
+                || size.height == 0
+                || (cfg!(windows) && window.is_minimized() == Some(true))
+        });
         #[cfg(any(target_os = "macos", windows))]
         if self.window.minimized
             && let Some(link) = &mut self.frame.display_link
@@ -438,6 +461,7 @@ impl App {
             return;
         }
         self.window.hidden = false;
+        self.code_subscriptions();
         #[cfg(target_os = "macos")]
         {
             self.window.hide_after_fullscreen = false;
@@ -574,6 +598,7 @@ impl App {
             super::damage::FrameDamage::Full,
         );
         self.frame.incremental.partial = self.begin_frame_damage(renderer, damage);
+        self.prepare_background_hover();
         let drawn = renderer.draw(|frame| view::draw(self, frame));
         self.end_frame_damage();
         self.end_scroll_frame(scrolled);
@@ -615,6 +640,12 @@ impl App {
         }
     }
 
+    /// 测量结束后退出：按已同意退出处理当前的修改，退出时不再询问保存。
+    fn finish_bench(&mut self) {
+        self.closing.approved = self.unsaved_on_quit();
+        self.closing.quit_requested = true;
+    }
+
     /// 绘制一帧并提交。
     ///
     /// 窗口看不见时跳过绘制；当前标签还在后台读取时保留上一帧；绘制后重新判断悬停目标，
@@ -646,12 +677,6 @@ impl App {
         };
         let started = Instant::now();
         self.declare_base(&mut renderer);
-        // Wayland 上随本帧向合成器请求帧回调：之后的重画在合成器发出帧回调后进行，动画跟随
-        // 合成器的刷新，而不是计时器。本帧在 `renderer.draw` 中绘制并提交，因此在调用它之前请求。
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
-        if let Some(window) = &self.window.handle {
-            window.pre_present_notify();
-        }
         let drawn = self.draw_scrolled(&mut renderer);
         let elapsed = started.elapsed();
         self.frame.renderer = Some(renderer);
@@ -709,11 +734,17 @@ impl App {
         self.frame.presented += 1;
 
         let loading = self.editor.active().is_some_and(|d| d.is_pending());
+        if self.frame.presented >= 2 && !loading && !self.frame.bench.silent() {
+            crate::telemetry::start(
+                self.config.telemetry_enabled,
+                self.store.state_path.as_deref(),
+            );
+        }
         let next = (self.frame.bench).on_present(self.frame.presented, elapsed, loading);
         match next {
             Next::Continue => {}
             // 应用层看到以后结束事件循环（测量时只有一个窗口）。
-            Next::Exit => self.closing.quit_requested = true,
+            Next::Exit => self.finish_bench(),
             // 当前显示 Markdown 预览时滚动预览，到达末尾后回到开头。
             Next::Scroll if self.preview.markdown.area.h > 0.0 => {
                 let before = self.preview.markdown.scroll();
@@ -797,11 +828,11 @@ impl App {
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         let done = !self.caches.highlight_pending && (!searching || self.bars.search.is_complete());
         if self.frame.bench.on_progress(done) {
-            self.closing.quit_requested = true;
+            self.finish_bench();
         }
         let scroll = self.editor.active().map_or(0.0, |doc| doc.scroll_line);
         if self.frame.bench.on_wheel_frame(scroll) {
-            self.closing.quit_requested = true;
+            self.finish_bench();
         }
     }
 
@@ -867,6 +898,8 @@ pub struct WindowState {
     /// 建窗口时按桌面的设置确定（Linux 上见 `crate::gnome`），设置变化时更新。
     pub(in crate::app) buttons: WindowControls,
     pub(crate) focused: bool,
+    /// 窗口失去过焦点，现场等待记录（见 `Winc::record_windows`）。
+    pub(crate) session_due: bool,
     /// 窗口是否已关闭（隐藏）而应用仍在运行。
     ///
     /// macOS 上关闭窗口不退出应用，点击程序坞中的图标时重新显示窗口。
@@ -931,6 +964,7 @@ impl Default for WindowState {
             controls: false,
             buttons: WindowControls::default(),
             focused: true,
+            session_due: false,
             hidden: false,
             settings_only: false,
             frame: None,

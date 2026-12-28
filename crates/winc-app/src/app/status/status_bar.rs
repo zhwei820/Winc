@@ -1,4 +1,5 @@
-//! 状态栏右侧可点击的项：缩进、行尾、编码、语言、工作树、分支、终端开关和设置。
+//! 状态栏右侧可点击的文字项：缩进、行尾、编码、语言、工作树、分支等。图标按钮见
+//! [`super::super::bar_buttons`]。
 //!
 //! 点击缩进、行尾、编码、语言、工作树、分支时，在该项处弹出系统菜单；文档的几项由
 //! [`App::run_status_command`] 执行。
@@ -32,27 +33,20 @@ pub enum StatusItem {
     Worktree,
     /// Git 的当前分支：点击弹出系统菜单切换。
     Branch,
-    /// 终端面板的开关（终端模块开着时在设置按钮左边）。
-    Terminal,
-    /// 另一侧终端面板的开关（该面板中有终端时在终端面板的开关左边）。
-    OtherTerminal,
-    /// Git 面板的开关（日志在 Git 面板中时在终端开关左边）。
-    GitPanel,
+    /// 插件面板页面的开关，值为页面在面板页面中的序号（每个面板页面一个，在终端开关左边）。
+    PluginPanel(u16),
     /// 调试会话活跃或构建中时的状态入口：点击重新呼出调试面板。
     Debug,
-    /// 连接远端主机的按钮（远程模块开着时在终端开关左边）：点击打开主机面板，打开着远端目录时
-    /// 弹出端口转发的菜单。
-    Remote,
-    /// 设置按钮（始终在最右边）：点击打开设置。
-    Settings,
     /// 后台检查找到了新版本：点击打开更新窗口。
     Update,
     /// SOL 价格（`editor.solPrice`）：点击立即重新取一次。
     SolPrice,
     /// 只读开关：菜单中可把当前文件或全部文件设为只读，或恢复为可以编辑。
     ReadOnly,
-    /// 有未经查看即收起的警告或出错时的提醒：点击列出最近的提示。
-    Notices,
+    /// 状态栏左侧的远程主机标识：完整显示 SSH/WSL/Docker 主机，点击打开远程菜单。
+    Remote,
+    /// 代码插件显示的文字项，值为窗口内唯一的序号：点击告知插件。
+    Plugin(u64),
 }
 
 /// 返回状态栏上显示的缩进文案，例如「空格: 4」「制表符长度: 4」。
@@ -66,28 +60,19 @@ pub fn indent_label(indent: Indent, tab_width: usize) -> String {
 }
 
 impl App {
-    /// 响应状态栏上 `item` 的点击：在该项处弹出菜单；终端开关直接开关面板，设置按钮直接打开设置。
+    /// 响应状态栏上 `item` 的点击：在该项处弹出菜单或执行该项的操作。
     ///
     /// 分支名弹出的是提交视图里同一个分支选择器（往上展开），不另做一套菜单：切换、新建、同步都
     /// 在一处。
     pub(in crate::app) fn open_status_menu(&mut self, item: StatusItem) {
-        if item == StatusItem::Terminal {
-            return self.click_terminal_button();
-        }
-        if item == StatusItem::OtherTerminal {
-            return self.toggle_other_terminal_dock();
-        }
-        if item == StatusItem::GitPanel {
-            return self.click_git_panel_button();
+        if let StatusItem::PluginPanel(at) = item {
+            return self.toggle_plugin_panel_button(at);
         }
         if item == StatusItem::Debug {
             return self.show_debug_tab();
         }
-        if item == StatusItem::Remote {
-            return self.open_remote_status();
-        }
-        if item == StatusItem::Notices {
-            return self.open_notice_history();
+        if let StatusItem::Plugin(serial) = item {
+            return self.code_status_clicked(serial);
         }
         if item == StatusItem::Branch {
             return self.click_branch_picker(crate::app::GitAnchor::Status);
@@ -96,14 +81,17 @@ impl App {
         if item == StatusItem::Worktree && self.status_opens_worktree_picker() {
             return self.open_status_worktree_picker();
         }
-        if item == StatusItem::Settings {
-            return self.open_settings();
-        }
         if item == StatusItem::Position {
             return self.open_goto();
         }
         if item == StatusItem::SolPrice {
             return self.request_sol_price();
+        }
+        if item == StatusItem::Remote {
+            if let Some(&(rect, _)) = self.hits.status.iter().find(|&&(_, i)| i == item) {
+                self.open_remote_menu_at(MenuButton::Status(item), rect);
+            }
+            return;
         }
         if item == StatusItem::Update {
             #[cfg(target_os = "macos")]
@@ -135,15 +123,12 @@ impl App {
             (
                 StatusItem::Position
                 | StatusItem::Branch
-                | StatusItem::Terminal
-                | StatusItem::OtherTerminal
-                | StatusItem::GitPanel
+                | StatusItem::PluginPanel(_)
                 | StatusItem::Debug
-                | StatusItem::Remote
-                | StatusItem::Notices
-                | StatusItem::Settings
                 | StatusItem::Update
-                | StatusItem::SolPrice,
+                | StatusItem::Remote
+                | StatusItem::SolPrice
+                | StatusItem::Plugin(_),
                 _,
             ) => return,
         };

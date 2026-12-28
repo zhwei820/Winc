@@ -20,7 +20,6 @@ use overflow::{actions_lag, draw_text, file_text, moved_back, sync_name, text_wi
 pub(in crate::view) use overflow::{
     draw_result_overflow, draw_result_overflow_closing, result_overflow,
 };
-use terminal_tips::aux_panel_label;
 
 /// 视图切换里的图标比原大小略小（约占 13 逻辑像素，放在 22 逻辑像素的一段里四周留出 4.5）。
 const VIEW_ICON: f32 = 0.93;
@@ -40,7 +39,7 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
     let p = &*app.palette;
     let clip = app.layout.sidebar;
     let tabs = app.sidebar_tabs();
-    let (Some(first), Some(last)) = (tabs.first(), tabs.last()) else {
+    let (Some(first), Some(last)) = (tabs.clone().next(), tabs.clone().last()) else {
         return;
     };
     let track = Rect::new(
@@ -55,7 +54,7 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
 
     // 凸起的那一段：切换视图时从上一个视图的位置滑过来（`Sidebar::view_slide`），先绘制，
     // 图标压在上面。
-    let at = |view: SidebarView| tabs.iter().find(|t| t.1 == view).map(|t| t.0);
+    let at = |view: SidebarView| tabs.clone().find(|t| t.1 == view).map(|t| t.0);
     if let Some(to) = at(app.panels.sidebar.view) {
         let slot = match app
             .panels
@@ -70,7 +69,7 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
         frame.rect_clipped(slot.inset(0.5, 0.5), RADIUS_ROW - 0.5, raised, clip);
     }
 
-    for &(rect, view) in &tabs {
+    for (rect, view) in tabs {
         let on = app.panels.sidebar.view == view;
         let hovered = app.pointer.hover == Hover::ViewTab(view);
         // 图标外圈（改动小圆点的隔圈）用这一段的底色。
@@ -99,9 +98,18 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
             SidebarView::Files => icons::files(frame, center(rect), scale, color, clip),
             SidebarView::Search => icons::search(frame, center(rect), scale, color, clip),
             SidebarView::Commit => icons::git(frame, center(rect), scale, color, clip),
+            SidebarView::Plugin(id) => {
+                app.draw_plugin_view_icon(frame, id, center(rect), color, clip)
+            }
         }
-        let pending = app.commit_count_text().is_some() || app.commit_ahead() > 0;
-        if view == SidebarView::Commit && share >= 1.0 && pending {
+        let changed = match view {
+            SidebarView::Commit => {
+                share >= 1.0 && (app.commit_count_text().is_some() || app.commit_ahead() > 0)
+            }
+            SidebarView::Plugin(id) => app.plugin_view_badge(id),
+            _ => false,
+        };
+        if changed {
             draw_change_dot(frame, p, rect, base, clip);
         }
     }
@@ -161,8 +169,8 @@ pub(super) fn draw_panel(app: &mut App, frame: &mut Frame<'_>) -> Option<Rect> {
         let mut query = std::mem::take(&mut app.panels.global.query);
         let mut replace = std::mem::take(&mut app.panels.global.replace);
         let wraps = (
-            wrap_area_field(app, frame, width, &mut query, query_focused),
-            wrap_area_field(app, frame, width, &mut replace, replace_focused),
+            wrap_ui_area(app, frame, width, &mut query, query_focused),
+            wrap_ui_area(app, frame, width, &mut replace, replace_focused),
         );
         app.panels.global.query = query;
         app.panels.global.replace = replace;
@@ -293,7 +301,7 @@ fn draw_panel_inputs(
     };
     let area = lines(parts.query_text_area(), query_h);
     let mut caret = frame.within(parts.query, |frame| {
-        draw_area_field(
+        draw_ui_area(
             app,
             frame,
             area,
@@ -344,7 +352,7 @@ fn draw_panel_inputs(
                     replace_h,
                 );
                 let c = frame.within(parts.replace, |frame| {
-                    draw_area_field(
+                    draw_ui_area(
                         app,
                         frame,
                         area,
@@ -416,11 +424,15 @@ fn draw_panel_inputs(
                     let c = draw_bar_field(app, frame, area, field, placeholder, focused);
                     caret = caret.or(c);
                 }
-                // 文件掩码开关：掩码有内容且应用时用强调色；关掉时文字留着，淡色。
+                // 文件掩码开关：打开时有底色，掩码有内容时再用强调色。关掉时文字留着。
                 let button = parts.mask_toggle;
-                let on = g.mask_applied();
-                draw_button(frame, p, button, panel, hovered(PanelButton::Mask), on);
-                let color = if on { p.accent } else { p.text_muted };
+                let hover = hovered(PanelButton::Mask);
+                draw_button(frame, p, button, panel, hover, !g.mask_off);
+                let color = if g.mask_applied() {
+                    p.accent
+                } else {
+                    p.text_muted
+                };
                 icons::wildcard(frame, center(button), color, panel);
                 // 没有打开目录时两个开关宽度为 0，不绘制（见 `PanelParts::new`）。
                 if folder {
@@ -759,7 +771,7 @@ fn draw_file_row(
     let Some(text) = file_text(app, f) else {
         return;
     };
-    draw_file_icon(frame, p, (row.x + PANEL_LEFT, cy), text.name, clip);
+    draw_file_icon(frame, app, (row.x + PANEL_LEFT, cy), text.name, clip);
     let x = row.x + PANEL_TEXT;
 
     // 右端的匹配数绘制为与按钮同高的胶囊；文字的右边界按胶囊计算，悬停时保持不变。
@@ -913,41 +925,11 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
     use winc_layout::with_key;
     match app.pointer.hover {
         Hover::TerminalHeader(hit) => terminal_tips::header_tip(app, hit),
-        Hover::PluginButton(bar, index) => app.plugin_button_tooltip(bar, index),
-        Hover::Status(item @ crate::app::StatusItem::Notices) => {
-            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            let tip = match app.notices.missed() {
-                Some(_) => t!("workspace-tip-missed-notices"),
-                None => t!("workspace-tip-notices"),
-            };
-            let label = with_key(tip, Some(Action::RecentNotices));
-            Some((rect, label))
-        }
+        Hover::BarButton(id) => app.bar_button_tooltip(id),
+        Hover::Status(crate::app::StatusItem::Plugin(serial)) => app.code_status_tooltip(serial),
         Hover::Start(_) | Hover::PickerRow(_) => super::start::recent_tooltip(app),
         // 状态栏中被截短的消息：提示全文。
         Hover::StatusMessage => Some((app.hits.status_message?, app.status_text()?.into_owned())),
-        Hover::Status(item @ crate::app::StatusItem::Terminal) => {
-            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            let dock = crate::app::terminal::Dock::Primary;
-            let label = aux_panel_label(app, dock, app.terminal.primary.open);
-            Some((rect, with_key(label, Some(Action::ToggleTerminalPanel))))
-        }
-        Hover::Status(item @ crate::app::StatusItem::OtherTerminal) => {
-            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            let dock = crate::app::terminal::Dock::Other;
-            let label = aux_panel_label(app, dock, app.terminal.other.open);
-            let action = Some(Action::ToggleOtherTerminalPanel);
-            Some((rect, with_key(label, action)))
-        }
-        Hover::Status(item @ crate::app::StatusItem::GitPanel) => {
-            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            let label = if app.git_panel_shown() {
-                t!("git-panel-hide")
-            } else {
-                t!("git-panel-show")
-            };
-            Some((rect, with_key(label, Some(Action::GitShowLog))))
-        }
         Hover::Status(item @ crate::app::StatusItem::Debug) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             let label = app.debug_name().map_or_else(
@@ -956,42 +938,9 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             );
             Some((rect, label))
         }
-        Hover::Status(item @ crate::app::StatusItem::Remote) => {
+        Hover::Status(item @ crate::app::StatusItem::PluginPanel(at)) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            // 已打开远端目录时说明连着哪台主机。
-            let host = (app.editor.root())
-                .and_then(winc_backend::locate)
-                .map(|location| location.target);
-            let label = match host {
-                Some(host) => {
-                    let disconnected = !winc_backend::remote::is_connected(&host);
-                    let stalled = !disconnected && winc_backend::remote::is_stalled(&host);
-                    if let Some((container, ssh_host)) = host.container() {
-                        let shown = match ssh_host {
-                            Some(ssh_host) => format!("{container} @ {}", ssh_host.as_str()),
-                            None => container.to_owned(),
-                        };
-                        if disconnected {
-                            t!("workspace-remote-container-lost", host = shown.as_str())
-                        } else if stalled {
-                            t!("workspace-remote-container-stalled", host = shown.as_str())
-                        } else {
-                            t!(
-                                "workspace-remote-container-connected",
-                                host = shown.as_str()
-                            )
-                        }
-                    } else if disconnected {
-                        t!("workspace-remote-status-lost", host = host.as_str())
-                    } else if stalled {
-                        t!("workspace-remote-status-stalled", host = host.as_str())
-                    } else {
-                        t!("workspace-remote-status-connected", host = host.as_str())
-                    }
-                }
-                None => t!("workspace-start-remote").to_owned(),
-            };
-            Some((rect, with_key(&label, Some(Action::RemoteConnect))))
+            Some((rect, app.plugin_panel_page_title(at)?))
         }
         Hover::Status(item @ crate::app::StatusItem::Position) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
@@ -1024,13 +973,16 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             Some((rect, crate::view::status::sol_price_tooltip(app)?))
         }
+        Hover::Status(item @ crate::app::StatusItem::Remote) => {
+            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
+            Some((
+                rect,
+                with_key(&app.remote_tip(), Some(Action::RemoteConnect)),
+            ))
+        }
         Hover::Status(item @ crate::app::StatusItem::Update) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             Some((rect, crate::view::status::update_tooltip(app)?))
-        }
-        Hover::Status(item @ crate::app::StatusItem::Settings) => {
-            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
-            Some((rect, with_key(t!("cmd-settings"), Some(Action::Settings))))
         }
         Hover::PickerPart(part @ crate::app::PickerPart::ConfigureShortcut(_)) => {
             let rect = app.hits.picker_parts.iter().find(|(_, p)| *p == part)?.0;
@@ -1193,6 +1145,14 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             };
             Some((rect, label.to_owned()))
         }
+        Hover::MarkdownToc(target @ crate::app::preview::markdown::TocTarget::Heading(i)) => {
+            if !app.hits.markdown_toc_ellipsized.contains(&i) {
+                return None;
+            }
+            let rect = app.hits.markdown_toc.iter().find(|(_, t)| *t == target)?.0;
+            let title = app.preview.markdown.toc_titles.as_ref()?.titles.get(i)?;
+            Some((rect, title.text.clone()))
+        }
         Hover::Outline(target @ OutlineTarget::FoldAll) => {
             let rect = app.hits.outline.iter().find(|(_, t)| *t == target)?.0;
             let label = if app.outline_any_expanded() {
@@ -1205,6 +1165,10 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::Debug(target) => {
             let rect = app.hits.debug.iter().find(|(_, t)| *t == target)?.0;
             Some((rect, app.debug_tip(target)?))
+        }
+        Hover::Problem(index) => {
+            let rect = app.hits.problems.iter().find(|(_, i)| *i == index)?.0;
+            Some((rect, app.problem_tip(index)?))
         }
         // 工作树一组收起时各行不可见：其他工作树有更改时在标题上提示。
         Hover::Commit(target @ CommitTarget::Worktrees) if !app.git.commit.worktrees.open => {
@@ -1243,23 +1207,37 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                 return Some((rect, t!("workspace-tip-git-refresh").to_owned()));
             }
             if target == CommitTarget::CollapseAll {
-                return Some((rect, t!("menu-commit-collapse-all").to_owned()));
+                let label = if app.commit_all_collapsed() {
+                    t!("menu-commit-expand-all")
+                } else {
+                    t!("menu-commit-collapse-all")
+                };
+                return Some((rect, label.to_owned()));
             }
             Some((rect, t!("workspace-tip-more-actions").to_owned()))
         }
         Hover::Merge(target) => super::git::merge::tooltip(app, target),
-        // 附属工作树：写明是哪个仓库的工作树、在哪里（项目名写的是工作树自己的目录名）。
+        // 附属工作树或远程项目：工作树写明所属仓库和路径；远程项目写完整项目名与主机标记。
         Hover::ProjectName => {
-            let main = app.git.main_worktree()?;
-            let root = app.git.root.as_deref()?;
-            let name = crate::app::git::worktree::worktree_name(main);
-            let path = winc_editor::display_path(root, None);
-            let tip = t!("workspace-tip-worktree-of", name = name, path = path);
-            Some((app.hits.project, tip))
+            if let Some(main) = app.git.main_worktree()
+                && let Some(root) = app.git.root.as_deref()
+            {
+                let name = crate::app::git::worktree::worktree_name(main);
+                let path = winc_editor::display_path(root, None);
+                let tip = t!("workspace-tip-worktree-of", name = name, path = path);
+                return Some((app.hits.project, tip));
+            }
+            if let Some(ws) = app.editor.workspace.as_ref()
+                && winc_backend::is_remote(&ws.root)
+            {
+                return Some((app.hits.project, ws.name.clone()));
+            }
+            None
         }
         Hover::RulerChange(hunk) => app.ruler_tip(hunk),
         Hover::Blame(line) => app.blame_tip(line),
         Hover::InlineBlame(line) => app.inline_blame_tip(line),
+        Hover::PluginNote(key) => app.plugin_note_tip(key),
         Hover::LatexStatus => Some((app.hits.latex_status, app.latex_status_tip()?)),
         Hover::LatexProblem(line) => app.latex_problem_tip(line),
         Hover::Change(target) => {
@@ -1371,11 +1349,13 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                 ));
             }
             let title = doc.name();
-            let path = (doc.path.as_deref()).or_else(|| {
-                doc.diff
-                    .as_deref()
-                    .and_then(winc_editor::diff_view::DiffView::file_path)
-            });
+            let path = (doc.path.as_deref())
+                .or_else(|| {
+                    doc.diff
+                        .as_deref()
+                        .and_then(winc_editor::diff_view::DiffView::file_path)
+                })
+                .or_else(|| app.plugin_page_file(doc.id));
             let label = match path.and_then(std::path::Path::parent) {
                 Some(dir) => format!("{title}\n{}", winc_editor::display_path(dir, None)),
                 // 没有对应文件的标签（未命名文件、日志等）只在名称被截短时提示完整名称。
@@ -1384,13 +1364,20 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             };
             Some((hit.tab, label))
         }
+        Hover::TabNav(forward) => {
+            let [back, fwd] = app.tabs.nav?;
+            let (rect, action) = if forward {
+                (fwd, Action::GoForward)
+            } else {
+                (back, Action::GoBack)
+            };
+            Some((rect, with_key(action.title(), Some(action))))
+        }
         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
         Hover::ViewTab(view) => {
-            let rect = app.sidebar_tabs().into_iter().find(|(_, v)| *v == view)?.0;
+            let rect = app.sidebar_tabs().find(|(_, v)| *v == view)?.0;
             let label = match (view, app.commit_count_text(), app.commit_ahead()) {
-                (SidebarView::Commit, None, 0) | (SidebarView::Files | SidebarView::Search, ..) => {
-                    view.label()
-                }
+                (SidebarView::Commit, None, 0) => view.label(),
                 (SidebarView::Commit, count, ahead) => {
                     let mut name = match count {
                         Some(count) => {
@@ -1404,6 +1391,8 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                     }
                     with_key(&name, Some(Action::ShowCommit))
                 }
+                (SidebarView::Plugin(id), ..) => app.plugin_view_title(id),
+                _ => view.label(),
             };
             Some((rect, label))
         }
@@ -1472,13 +1461,13 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         }
         Hover::RowAction(index, action) => {
             let (replace, dismiss) = app.result_actions(index);
-            let is_file = matches!(
+            let whole = matches!(
                 app.panels.global.rows().get(index),
-                Some(ResultRow::File(_))
+                Some(ResultRow::Dir(_) | ResultRow::File(_))
             );
             match action {
                 RowAction::Replace => {
-                    let label = if is_file {
+                    let label = if whole {
                         t!("workspace-search-row-replace-all")
                     } else {
                         t!("workspace-search-row-replace")

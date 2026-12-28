@@ -33,6 +33,13 @@ pub(crate) struct SwitchList {
     held: ModifiersState,
 }
 
+impl TabSwitch {
+    /// 返回各文档最近一次成为当前标签页的先后，最近的在前，其中可能有已关闭的文档。
+    pub(in crate::app) fn recent(&self) -> &[DocumentId] {
+        &self.recent
+    }
+}
+
 impl App {
     /// 记下当前标签页为最近使用的；列表打开期间不记录，选择过程不改变顺序。
     ///
@@ -81,6 +88,10 @@ impl App {
             .filter(|d| d.path.is_some() && !d.is_pinned() && !d.is_dirty())
             .filter(|d| Some(d.id) != active)
             .collect();
+        // 空的关闭请求也会重新排版并要求重绘，下一帧又会检查上限。
+        if closable.is_empty() {
+            return;
+        }
         closable.sort_by_key(|d| std::cmp::Reverse(rank(&d.id)));
         let ids = closable.iter().take(tabs.len() - limit).map(|d| d.id);
         self.close_tabs(ids.collect());

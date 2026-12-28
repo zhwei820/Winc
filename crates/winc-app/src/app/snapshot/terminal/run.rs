@@ -63,7 +63,11 @@ fn running_opens_a_tab_and_replaces_it_after_exit() {
     let root = app.editor.root().unwrap();
     assert_eq!(cwd, root.to_str().unwrap().as_bytes());
 
-    app.terminal_message(FromHelper::Exited { tab: id, code: 3 });
+    app.terminal_message(FromHelper::Exited {
+        tab: id,
+        code: 3,
+        signal: None,
+    });
     assert!(!app.run_config_running());
     assert_eq!(app.terminal.tabs[0].ended, Some(TabEnd::Exited(3)));
 
@@ -92,7 +96,7 @@ fn approval_covers_only_the_same_content() {
     let entry = app.run.current().unwrap().clone();
     let config = entry.config.clone();
     assert!(!app.state.command_approved(&key, &config.approval()));
-    app.approved_run(entry);
+    app.approved_run(entry.clone(), vec![vec![entry]]);
     assert!(app.state.command_approved(&key, &config.approval()));
     assert_eq!(app.terminal.tabs.len(), 1);
     let changed = winc_config::RunConfig {
@@ -159,6 +163,7 @@ fn switching_terminal_tabs_syncs_selected_run_config() {
     app.terminal_message(FromHelper::Exited {
         tab: web_id,
         code: 0,
+        signal: None,
     });
     assert_eq!(current(&app), "web");
     assert!(!app.run_config_running());
@@ -216,5 +221,137 @@ fn typing_in_a_maximized_debug_panel_leaves_the_document_alone() {
     let text = app.editor.active().unwrap().text();
     assert_eq!(text.rope().unwrap().to_string(), "a = 1\n");
 
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// 竖向终端标签模式下，顶栏左侧的辅助标签（搜索、调试等）不得与运行配置按钮重叠。
+#[test]
+fn vertical_terminal_run_buttons_do_not_overlap_aux_tabs() {
+    use crate::app::terminal::HeaderHit;
+
+    let (mut app, dir) = app_with_configs("run-vertical-aux-no-overlap");
+    app.config.terminal_vertical_tabs = Some(true);
+    app.config.debug_enabled = Some(true);
+    let _term = show_terminal(&mut app, "$ ");
+    app.show_debug_tab();
+    app.debug.panel.in_panel = false;
+    app.activate_terminal_tab(0);
+    app.relayout();
+    paint(&mut app);
+
+    let hit_x = |pred: fn(HeaderHit) -> bool, right: bool| {
+        app.hits
+            .terminal
+            .iter()
+            .filter_map(|&(rect, hit)| {
+                pred(hit).then_some(if right { rect.right() } else { rect.x })
+            })
+            .reduce(if right { f32::max } else { f32::min })
+    };
+    let aux_right = hit_x(|h| matches!(h, HeaderHit::AuxTab(_)), true).expect("aux tab hit");
+    let run_left = hit_x(|h| matches!(h, HeaderHit::Run(_)), false).expect("run button hit");
+    let run_right = hit_x(|h| matches!(h, HeaderHit::Run(_)), true).expect("run button hit");
+    let tools_left = hit_x(
+        |h| {
+            matches!(
+                h,
+                HeaderHit::New
+                    | HeaderHit::Split
+                    | HeaderHit::Maximize
+                    | HeaderHit::More
+                    | HeaderHit::Hide
+            )
+        },
+        false,
+    )
+    .expect("right tool hit");
+    assert!(
+        run_left >= aux_right && run_right <= tools_left,
+        "run controls ({run_left}..{run_right}) overlap aux ({aux_right}) or tools ({tools_left})"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// 右侧窄栏竖向模式下自动折叠列表为顶栏单行下拉胶囊；拉宽后自动恢复竖向列表。
+#[test]
+fn narrow_right_vertical_collapses_list_to_picker() {
+    use crate::app::terminal::HeaderHit;
+
+    let (mut app, dir) = app_with_configs("narrow-right-vertical-picker");
+    app.config.terminal_right = Some(true);
+    app.config.terminal_vertical_tabs = Some(true);
+    app.terminal.width = 360.0;
+    let _term = show_terminal(&mut app, "$ ");
+    app.relayout();
+    paint(&mut app);
+
+    assert!(
+        app.terminal_tab_list().is_none(),
+        "narrow right dock should collapse vertical list"
+    );
+    let picker = app
+        .hits
+        .terminal
+        .iter()
+        .find(|(_, h)| *h == HeaderHit::TerminalPicker)
+        .map(|(r, _)| *r)
+        .expect("narrow right dock should render TerminalPicker");
+    let more = app
+        .hits
+        .terminal
+        .iter()
+        .find(|(_, h)| *h == HeaderHit::More)
+        .map(|(r, _)| *r)
+        .expect("header should render More button");
+    assert!(
+        picker.right() <= more.x,
+        "picker ({picker:?}) overlaps More ({more:?})"
+    );
+    assert!(
+        !app.hits
+            .terminal
+            .iter()
+            .any(|(_, h)| *h == HeaderHit::Maximize),
+        "narrow right dock (<380px) should fold Maximize into More"
+    );
+
+    app.terminal.width = 520.0;
+    app.relayout();
+    paint(&mut app);
+    assert!(
+        app.terminal_tab_list().is_some(),
+        "wide right dock should expand vertical list"
+    );
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// 竖向模式下切到按需辅助页时，顶栏保持一级「终端」标签且不蹦出横向终端标签。
+#[test]
+fn vertical_aux_tab_keeps_terminal_tab_without_horizontal_tabs() {
+    use crate::app::terminal::HeaderHit;
+
+    let (mut app, dir) = app_with_configs("vertical-aux-no-horizontal-tabs");
+    app.config.terminal_vertical_tabs = Some(true);
+    app.config.debug_enabled = Some(true);
+    let _term = show_terminal(&mut app, "$ ");
+    app.show_debug_tab();
+    app.relayout();
+    paint(&mut app);
+
+    assert!(
+        app.hits
+            .terminal
+            .iter()
+            .any(|(_, h)| *h == HeaderHit::TerminalTab),
+        "vertical aux view should keep a top-level TerminalTab"
+    );
+    assert!(
+        !app.hits
+            .terminal
+            .iter()
+            .any(|(_, h)| matches!(h, HeaderHit::Tab(_))),
+        "vertical aux view must not pop horizontal terminal tabs into the header"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }

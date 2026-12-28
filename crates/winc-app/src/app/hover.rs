@@ -8,6 +8,8 @@ pub enum Hover {
     None,
     /// 文件视图底部大纲里的一处（符号行、行首箭头、标题行及其右端的按钮）。
     Outline(OutlineTarget),
+    /// 文件视图顶部「已打开的编辑器」里的一处（标题行、标签行或关闭按钮）。
+    OpenEditor(OpenEditorTarget),
     /// 编辑区右侧的缩略图。
     Minimap,
     /// 应用绘制的标题栏上的窗口按钮。
@@ -28,17 +30,15 @@ pub enum Hover {
     SidebarButton,
     /// 顶栏左端的菜单按钮。
     AppMenu,
+    /// 标签栏最左端的「后退」（`false`）或「前进」（`true`）按钮。
+    TabNav(bool),
     NewTab,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」，用于列出全部标签。
     TabList,
     /// 标签栏右端「源代码 / 分栏 / 预览」三段切换中的一段。
     Preview(winc_editor::PreviewMode),
-    /// 标签栏右端「在浏览器中打开」。
-    Browser,
-    /// 标签栏右端「运行当前文件」。
-    RunFile,
-    /// 插件提供的栏按钮。
-    PluginButton(winc_config::plugin::ButtonLocation, usize),
+    /// 栏上的内置按钮或插件按钮。
+    BarButton(BarButtonId),
     /// Markdown 预览里的链接（`MarkdownPreview::links` 的序号）。
     MarkdownLink(usize),
     /// 链接地址补全列表的第几行。
@@ -79,15 +79,23 @@ pub enum Hover {
     Splitter,
     /// 编辑区和终端面板之间的间距（拖动可调整面板大小）。
     TerminalDivider(terminal::Dock),
+    /// 编辑区和插件面板之间的间距（拖动可调整面板宽度）。
+    PluginPanelDivider,
     /// Git 面板中可点击的位置：标题行的标签和按钮、上沿的间距。
     GitPanel(git::panel::PanelHit),
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
+    /// 文件树下方第几个插件收缩栏的标题行。
+    Section(usize),
+    /// 第几个插件收缩栏的上沿（上下拖动可调整它的高度）。
+    SectionDivider(usize),
     /// 调试面板中的按钮或行。
     Debug(debug::DebugHit),
+    /// 问题面板中的第几条诊断。
+    Problem(usize),
     /// 行号栏左侧设置断点的位置，参数是行（从 0 起）。
     Breakpoint(usize),
-    /// 提交视图中工作树或储藏区域的上沿分隔线（上下拖动可调整该区域的高度）。
+    /// 提交视图中提交历史、工作树或储藏区域的上沿分隔线（上下拖动可调整该区域的高度）。
     CommitDrawerDivider(git::commit::CommitDrawer),
     /// 分栏预览中间的分隔线（左右拖动可调整两侧的宽度）。
     SplitDivider,
@@ -106,6 +114,8 @@ pub enum Hover {
     /// 终端中命令块的色带与吸顶的命令行。
     TerminalBlock(terminal::BlockHit),
     Placeholder(PlaceholderAction),
+    /// 插件页面中的按钮，参数是按钮在本帧命中范围中的序号。
+    PluginPage(usize),
     /// 开始页上的一个可点击项。
     Start(StartAction),
     /// 文件树工具栏上的按钮。
@@ -136,6 +146,8 @@ pub enum Hover {
     HttpRun(usize),
     /// 测试函数那一行行号栏中的运行按钮，参数是该行的行号（从 0 起）。
     TestRun(usize),
+    /// 插件在行尾或行号栏显示的标注。
+    PluginNote(plugins::code::NoteKey),
     /// 超长行截断说明中的「显示整行」，参数是行号（从 0 起）。
     LongLine(usize),
     /// 滚动条的可点击区域。
@@ -175,27 +187,28 @@ impl Hover {
             self,
             Hover::TreeTool(_)
                 | Hover::TerminalHeader(
-                    terminal::HeaderHit::Position
+                    terminal::HeaderHit::New
+                        | terminal::HeaderHit::Tab(_)
+                        | terminal::HeaderHit::Pane(..)
+                        | terminal::HeaderHit::More
+                        | terminal::HeaderHit::OutlineFold
+                        | terminal::HeaderHit::AuxClose(_)
                         | terminal::HeaderHit::SearchDialog
                         | terminal::HeaderHit::Maximize
-                        | terminal::HeaderHit::Editor
                         | terminal::HeaderHit::Panel
                         | terminal::HeaderHit::Split
-                        | terminal::HeaderHit::ShellMenu
+                        | terminal::HeaderHit::TerminalPicker
                         | terminal::HeaderHit::Find(_)
                         | terminal::HeaderHit::Hide
                         | terminal::HeaderHit::Run(_),
                 )
                 | Hover::Status(
                     StatusItem::Position
-                        | StatusItem::Terminal
-                        | StatusItem::OtherTerminal
-                        | StatusItem::GitPanel
                         | StatusItem::Debug
-                        | StatusItem::Remote
-                        | StatusItem::Notices
                         | StatusItem::Lsp
-                        | StatusItem::Settings
+                        | StatusItem::Remote
+                        | StatusItem::PluginPanel(_)
+                        | StatusItem::Plugin(_)
                 )
                 | Hover::StatusMessage
                 | Hover::Start(StartAction::Recent(_) | StartAction::RecentFile(_))
@@ -215,13 +228,13 @@ impl Hover {
                 | Hover::Commit(CommitTarget::Generate)
                 | Hover::SidebarButton
                 | Hover::AppMenu
+                | Hover::TabNav(_)
                 | Hover::Tab(..)
                 | Hover::TabList
                 | Hover::Preview(_)
                 | Hover::GifToggle
-                | Hover::Browser
-                | Hover::RunFile
-                | Hover::PluginButton(..)
+                | Hover::Problem(_)
+                | Hover::BarButton(_)
                 | Hover::ViewTab(_)
                 | Hover::Outline(OutlineTarget::FoldAll)
                 | Hover::Debug(
@@ -235,7 +248,9 @@ impl Hover {
                         | debug::DebugHit::CopyOutput
                         | debug::DebugHit::ClearOutput
                 )
-                | Hover::MarkdownToc(preview::markdown::TocTarget::Pin)
+                | Hover::MarkdownToc(
+                    preview::markdown::TocTarget::Pin | preview::markdown::TocTarget::Heading(_),
+                )
                 | Hover::MarkdownInsert(..)
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownLinkText(_)
@@ -261,7 +276,9 @@ impl Hover {
                 | Hover::SearchDialog(
                     workspace::search_dialog::DialogPart::Option(_)
                         | workspace::search_dialog::DialogPart::MaskToggle
+                        | workspace::search_dialog::DialogPart::Ignored
                         | workspace::search_dialog::DialogPart::Dock
+                        | workspace::search_dialog::DialogPart::Stop
                         | workspace::search_dialog::DialogPart::CopyAll
                         | workspace::search_dialog::DialogPart::OpenInEditor
                         | workspace::search_dialog::DialogPart::Close
@@ -269,6 +286,7 @@ impl Hover {
                 )
                 | Hover::SearchDock(
                     workspace::search_dialog::DialogPart::Option(_)
+                        | workspace::search_dialog::DialogPart::Stop
                         | workspace::search_dialog::DialogPart::CopyAll
                         | workspace::search_dialog::DialogPart::OpenInEditor
                 )
@@ -302,12 +320,12 @@ impl Hover {
                 )
                 | Hover::Blame(_)
                 | Hover::InlineBlame(_)
+                | Hover::PluginNote(_)
                 | Hover::PickerPart(
                     PickerPart::Pull
                         | PickerPart::StarRow(_)
                         | PickerPart::Push
                         | PickerPart::Fetch
-                        | PickerPart::DockPlaces
                         | PickerPart::ConfigureShortcut(_)
                 )
                 | Hover::Combined(

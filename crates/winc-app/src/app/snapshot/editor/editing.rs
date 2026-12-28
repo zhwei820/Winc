@@ -43,6 +43,20 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
     app.auto_save(&ids);
     assert!(read(&b).starts_with('z'));
 
+    // 首次打开文件页面也会离开当前文本标签。
+    let page = dir.join("tool.py");
+    std::fs::write(&page, "").unwrap();
+    app.plugins = Some(Box::default());
+    app.code_fake_start("acme.a", "test");
+    app.code_fake_file_page("acme.a", "list", &["*.py"]);
+    app.run(Command::Insert("p".into()));
+    app.open_path(&page);
+    assert!(
+        app.plugin_page_file(app.editor.active().unwrap().id)
+            .is_some()
+    );
+    assert!(read(&b).starts_with("zp"));
+
     // 磁盘文件已被其他程序修改（修改时间设为当前时间之后 5 秒，保证晚于文档记录的时间）：
     // 自动保存不覆盖，留待用户决定。
     app.open_path(&b);
@@ -82,6 +96,46 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
     assert!(app.editor.active().unwrap().is_dirty());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 同一版本的反复检查不推迟保存，新输入则从最后一次修改重新计时。
+#[test]
+fn delayed_auto_save_restarts_only_after_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("note.txt");
+    std::fs::write(&path, "").unwrap();
+    let mut app = app_with(&path, false);
+    app.config.auto_save = Some(winc_config::AutoSave::AfterDelay);
+    app.run(Command::Insert("a".into()));
+    let now = Instant::now();
+    let first = app.auto_save_tick(now).unwrap();
+    let later = now + (first - now) / 2;
+    assert_eq!(app.auto_save_tick(later), Some(first));
+    app.run(Command::Insert("b".into()));
+    let second = app.auto_save_tick(later).unwrap();
+    assert!(second > first);
+    assert_eq!(app.auto_save_tick(first), Some(second));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
+    assert_eq!(app.auto_save_tick(second), None);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "ab");
+    assert_eq!(app.auto_save_tick(second), None);
+
+    // 无法自动保存的文档（如未命名草稿）尝试过一次后不再重复排定；其他文档手动保存回到该集合时
+    // 同样取消到期时间。
+    app.new_file();
+    app.run(Command::Insert("draft".into()));
+    let untitled_due = app.auto_save_tick(second).unwrap();
+    assert_eq!(app.auto_save_tick(untitled_due), None);
+    assert!(app.editor.active().unwrap().is_dirty());
+    assert_eq!(app.auto_save_tick(untitled_due + (first - now)), None);
+
+    app.activate_tab(0);
+    app.run(Command::Insert("c".into()));
+    let after = untitled_due + (first - now);
+    assert!(app.auto_save_tick(after).is_some());
+    app.save_active();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "abc");
+    assert_eq!(app.auto_save_tick(after), None);
 }
 
 /// 正在询问要不要保存时不自动保存：否则选「不保存」之前修改已经写入磁盘。
@@ -278,4 +332,50 @@ fn ime_reveals_the_start_of_an_offscreen_selection() {
     paint(&mut app);
     let cursor = app.ime.cursor.unwrap();
     assert!(app.layout.text.contains(cursor.x, cursor.y));
+}
+
+#[test]
+fn failed_clipboard_writes_keep_the_cut_text() {
+    let mut app = blank_app(false);
+    app.editor.open_untitled_with("cut", "abc\ndef");
+    app.clipboard.unavailable = true;
+    app.select(1, 1);
+    app.cut_to_line_end();
+    assert_eq!(text(&app), "abc\ndef");
+    app.select(0, 2);
+    app.copy(true);
+    assert_eq!(text(&app), "abc\ndef");
+    app.editor
+        .active_mut()
+        .unwrap()
+        .set_selections(vec![Selection::new(0, 2), Selection::new(4, 6)], 0);
+    app.copy(true);
+    assert_eq!(text(&app), "abc\ndef");
+}
+
+#[test]
+fn copy_writes_syntax_highlighted_html_without_breaking_markdown_paste() {
+    let dir = sample_folder("html-copy");
+    let rs = dir.join("code.rs");
+    std::fs::write(&rs, "fn main() {\n\t// <note>\n\tlet x = 1;\n}\n").unwrap();
+    let mut app = blank_app(false);
+    app.open_path(&rs);
+    app.run(Command::SelectAll);
+    app.copy(false);
+
+    let plain = app.clipboard.copied.clone().expect("plain text copied");
+    assert_eq!(plain, "fn main() {\n\t// <note>\n\tlet x = 1;\n}\n");
+    let html = app.clipboard.copied_html.clone().expect("html copied");
+    assert!(html.contains("white-space: pre;"), "{html}");
+    assert!(html.contains("<span style=\"color: #"), "{html}");
+    assert!(html.contains("&lt;note&gt;"), "{html}");
+    assert!(html.contains("font-style: italic;"), "{html}");
+    assert!(!html.contains('\t'), "tabs expanded for Word: {html}");
+
+    // 粘贴回 Winc 的 Markdown 文件时不被当成外部富文本网页改写。
+    let md = dir.join("notes.md");
+    std::fs::write(&md, "").unwrap();
+    app.open_path(&md);
+    assert!(app.markdown_html_paste(&plain).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
 }

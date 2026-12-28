@@ -14,6 +14,7 @@ use super::compose::PendingScope;
 use super::*;
 use crate::app::NoticeKind;
 use crate::app::lifecycle::notice::NoticeAction;
+use crate::app::settings::ai_key;
 use winc_layout::Setting;
 
 /// 发送给模型参照的最近提交的条数。
@@ -83,7 +84,7 @@ impl Generating {
         self.worktree.as_ref().map(|(_, path, _)| path.as_path())
     }
 
-    /// 切换仓库时调用：取消正在进行的生成，保留编号。
+    /// 切换仓库、提交成功时调用：取消正在进行的生成，保留编号。
     pub(super) fn carried(self) -> Generating {
         if let Some((_, cancel)) = &self.running {
             cancel.cancel();
@@ -110,7 +111,7 @@ impl Generating {
 struct Setup {
     endpoint: Endpoint,
     template: Option<String>,
-    language: &'static str,
+    language: String,
 }
 
 impl Setup {
@@ -125,7 +126,7 @@ impl Setup {
     ) -> Result<String, (String, bool)> {
         let (system, input) = request(
             self.template.as_deref(),
-            self.language,
+            &self.language,
             branch,
             subjects,
             changes,
@@ -133,7 +134,10 @@ impl Setup {
         // 以本应用的名称和版本表明客户端；`ai.headers` 中的同名请求头优先。
         let mut curl = crate::web::ai_curl();
         curl.args(["--user-agent", &format!("Winc/{}", winc_version::VERSION)]);
-        let reply = ai::complete(&self.endpoint, &system, &input, curl, cancel);
+        // 可能等待用户解锁钥匙串，只在这个后台线程中读取。
+        let mut endpoint = self.endpoint.clone();
+        endpoint.api_key = ai_key::effective(endpoint.api_key.take());
+        let reply = ai::complete(&endpoint, &system, &input, curl, cancel);
         reply
             .map(|r| message_from(&r))
             .map_err(|error| describe(error, self.endpoint.verify_certificate))
@@ -264,11 +268,13 @@ impl App {
                 return None;
             }
         };
-        let language = match winc_i18n::locale() {
-            winc_i18n::Locale::ZhCn => "Simplified Chinese",
-            winc_i18n::Locale::ZhHant => "Traditional Chinese",
-            winc_i18n::Locale::EnUs => "English",
-        };
+        let language = winc_i18n::external_native_name().unwrap_or_else(|| {
+            match winc_i18n::locale() {
+                winc_i18n::Locale::ZhCn => "Simplified Chinese",
+                winc_i18n::Locale::EnUs => "English",
+            }
+            .to_owned()
+        });
         Some(Setup {
             endpoint,
             template,
@@ -415,7 +421,7 @@ fn changes(
 /// 返回未跟踪的文件 `path`（在仓库 `repo` 中）写为新增整个文件的补丁，只读取开头的
 /// [`FILE_LIMIT`] 字节；二进制文件只写一行说明。
 fn new_file(repo: &Path, path: &Path) -> FilePatch {
-    let name = path.strip_prefix(repo).unwrap_or(path).display();
+    let name = winc_editor::display_path(path, Some(repo));
     let mut text = format!("diff --git a/{name} b/{name}\nnew file\n");
     let size = winc_backend::fs::metadata(path).map_or(0, |m| m.len as usize);
     let Ok((bytes, end)) = winc_backend::fs::read_range(path, 0, FILE_LIMIT as u32) else {

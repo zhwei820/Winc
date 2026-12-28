@@ -44,3 +44,26 @@ fn the_local_offset_turns_utc_into_local_time() {
     let shifted = crate::app::git::log::local_text(secs, offset);
     assert_eq!(shifted, format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}"));
 }
+
+#[test]
+fn open_url_distinguishes_unsupported_scheme_from_invalid_address() {
+    let scheme = open_url("file:///etc/passwd").unwrap_err();
+    assert_eq!(scheme.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(
+        scheme.to_string(),
+        winc_i18n::t!("common-link-scheme-not-allowed")
+    );
+    for bad in [
+        "https://example.com/a b",
+        "https://example.com/\"bad",
+        "https://example.com/a\\b",
+    ] {
+        let err = open_url(bad).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{bad}");
+        assert_eq!(
+            err.to_string(),
+            winc_i18n::t!("common-link-invalid"),
+            "{bad}"
+        );
+    }
+}

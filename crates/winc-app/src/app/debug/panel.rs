@@ -134,24 +134,18 @@ impl App {
             return;
         }
         self.debug.panel.open = true;
-        if self.debug_tab_shown() {
-            return;
+        if !self.debug_tab_shown() {
+            self.show_passive_tab(AuxTab::Debug);
         }
-        let dock = self.aux_tab_dock(AuxTab::Debug);
-        let focus = if self.terminal.dock(dock).maximized {
-            Focus::Debug
+    }
+
+    /// 工具栏右端的调试面板开关：面板显示着时关闭，否则显示。
+    pub(in crate::app) fn click_debug_button(&mut self) {
+        if self.debug_tab_shown() {
+            self.close_debug_tab();
         } else {
-            match self.focus {
-                Focus::Terminal => Focus::Editor,
-                focus => focus,
-            }
-        };
-        self.hide_aux_tab(dock);
-        self.debug.panel.in_panel = true;
-        self.reveal_aux_panel(dock);
-        self.set_focus(focus);
-        self.relayout();
-        self.request_redraw();
+            self.show_debug_tab();
+        }
     }
 
     /// 关闭调试标签，会话继续进行。
@@ -185,9 +179,11 @@ impl App {
             let c0 = (length * splits[0])
                 .round()
                 .clamp(min, (length - 2.0 * min).max(min));
+            // 上界不小于下界，三等分的舍入误差不会使两者颠倒。
+            let low = (c0 + min).min(length);
             let c1 = (length * splits[1])
                 .round()
-                .clamp((c0 + min).min(length), (length - min).max(c0));
+                .clamp(low, (length - min).max(low));
             let cuts = [0.0, c0, c1, length];
             let panes = std::array::from_fn(|i| {
                 Rect::new(
@@ -298,7 +294,17 @@ impl App {
             return;
         }
         let min_frac = (MIN_PANE / length).min(0.28);
-        let target = ((pos - origin) / length).clamp(min_frac, 1.0 - min_frac);
+        let mut target = ((pos - origin) / length).clamp(min_frac, 1.0 - min_frac);
+        // 纵向布局只在展开的子栏之间分配高度，指针的比例换算为三栏总高中的比例。
+        if !parts.wide {
+            let [first, second] = self.debug.panel.splits;
+            let collapsed = self.debug.panel.collapsed;
+            if index == 0 && collapsed[2] {
+                target *= second;
+            } else if index == 1 && collapsed[0] {
+                target = first + target * (1.0 - first);
+            }
+        }
         if index == 0 {
             let max = (self.debug.panel.splits[1] - min_frac).max(min_frac);
             self.debug.panel.splits[0] = target.min(max);
@@ -459,7 +465,7 @@ impl App {
                     None => format!("{} = {value}", node.name),
                 });
             }
-            DebugHit::CopyVariable(_) => return Some(t!("common-copy").to_owned()),
+            DebugHit::CopyVariable(_) => return Some(Action::Copy.title().to_owned()),
             DebugHit::CopyOutput => return Some(t!("debug-copy-output").to_owned()),
             DebugHit::ClearOutput => return Some(t!("debug-clear-output").to_owned()),
             DebugHit::Choose
