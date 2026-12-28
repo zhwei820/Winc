@@ -138,5 +138,6 @@ impl App {
                 remote::disconnect(&target);
             }
         }
+        passwords::forget_sessions();
     }
 }

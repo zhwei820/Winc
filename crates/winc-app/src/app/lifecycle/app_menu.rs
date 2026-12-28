@@ -148,10 +148,14 @@ impl App {
     /// 执行命令菜单中的命令 `action`，与按下它的快捷键一样。设置、对话框、提示框是模态的：
     /// 命令不作用于它们下方的内容，只有查看快捷键和更新日志例外。
     pub(in crate::app) fn run_menu_action(&mut self, action: Action) {
-        let modal = self.settings.open
-            || self.overlays.form_dialog.is_some()
-            || self.overlays.alert.is_some();
+        let modal =
+            self.settings.open || self.overlays.has_dialog() || self.overlays.alert.is_some();
         if modal && !matches!(action, Action::KeyboardShortcuts | Action::ReleaseNotes) {
+            // 插件对话框的输入框持有焦点时，编辑命令仍作用于该输入框。
+            if self.focus == Focus::PluginInput && self.overlays.alert.is_none() {
+                self.run_field_action(action);
+                self.request_redraw();
+            }
             return;
         }
         self.run_action(self.keyboard_action(action));

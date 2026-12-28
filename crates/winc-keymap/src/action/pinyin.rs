@@ -381,6 +381,9 @@ impl Action {
             GitFileHistory => {
                 "gitxianshidangqianwenjiandelishi gitxsdqwjdls xianshidangqianwenjiandelishi xsdqwjdls"
             }
+            GitOpenFileInRemote => {
+                "gitzaiyuanchengcangkuzhongdakaiwenjian gitzycckzdkwj zaiyuanchengcangkuzhongdakaiwenjian zycckzdkwj"
+            }
             GitCompareWithBranch => "gityufenzhibijiao gityfzbj yufenzhibijiao yfzbj",
             GitCompareWithPrevious => {
                 "gityushangyibanbenbijiao gitysybbbj yushangyibanbenbijiao ysybbbj"

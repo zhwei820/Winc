@@ -7,8 +7,8 @@ set -euo pipefail
 
 target=${1:-x86_64-pc-windows-msvc}
 case "$target" in
-  x86_64-pc-windows-msvc) platform=windows-x64 watch=x86_64-unknown-linux-musl nuget=x64 ;;
-  aarch64-pc-windows-msvc) platform=windows-arm64 watch=aarch64-unknown-linux-musl nuget=arm64 ;;
+  x86_64-pc-windows-msvc) platform=windows-x64 server=winc-server-Linux-x86_64 nuget=x64 ;;
+  aarch64-pc-windows-msvc) platform=windows-arm64 server=winc-server-Linux-aarch64 nuget=arm64 ;;
   *) echo "unsupported Windows target: $target" >&2; exit 1 ;;
 esac
 # Homebrew's lld and llvm are keg-only, so lld-link and clang-cl are not on PATH by default.
@@ -30,15 +30,11 @@ numeric=$(node --input-type=module -e "
   console.log((msiVersion('$version').split('.').concat(['0','0','0','0'])).slice(0, 4).join('.'));
 ")
 
-rustup target add "$target" "$watch" >/dev/null
+rustup target add "$target" >/dev/null
 cargo xwin build --release --locked --target "$target" -p winc -p winc-pty
 release="$root/target/$target/release"
 bundle="$release/bundle"
 cargo xtask icons "$bundle/icons"
-# winc-watch runs inside WSL; it is static and has no C code, so Rust's bundled linker suffices.
-CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-  cargo build --release --locked --target "$watch" -p winc-watch
 # This build records no server manifest (WINC_REMOTE_SERVERS), so winc only finds the remote servers
 # beside winc.exe; the Windows ones need MSVC and are skipped here.
 cargo xtask server
@@ -66,11 +62,10 @@ done
 cp LICENSE NOTICE "$bundle/icons/winc.ico" "$here/path.ps1" "$stage/"
 cp "$here/winc" "$here/winc.cmd" "$stage/bin/"
 cp "$here"/icons/*.ico "$stage/icons/"
-cp "$root/target/$watch/release/winc-watch" "$stage/"
 cp "$root"/target/remote-server/winc-server-* "$stage/"
 printf 'nsis\n' > "$stage/nsis/winc-installation"
 
 out="$bundle/nsis/Winc-$version-$platform-setup.exe"
 makensis -V2 -INPUTCHARSET UTF8 "-DVERSION=$version" "-DVIVERSION=$numeric" \
-  "-DSOURCE=$stage" "-DOUT_FILE=$out" "$here/installer.nsi"
+  "-DSOURCE=$stage" "-DWSL_SERVER=$server" "-DOUT_FILE=$out" "$here/installer.nsi"
 echo "$out"
