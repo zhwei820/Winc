@@ -238,7 +238,6 @@ impl App {
                 | Hover::OpenEditorsDivider
                 | Hover::SectionDivider(_)
                 | Hover::CommitDrawerDivider(_)
-
         ) {
             CursorIcon::RowResize
         } else if let Some(axis) = self.pane_divider_axis() {

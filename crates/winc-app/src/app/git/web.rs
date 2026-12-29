@@ -132,7 +132,11 @@ impl App {
                 return;
             }
         };
-        let url = repo.file(WebRev::Commit(&oid), &rel_posix, Some((first + 1, last + 1)));
+        let url = repo.file(
+            WebRev::Commit(&oid),
+            &rel_posix,
+            Some((first + 1, last + 1)),
+        );
         let modified = self.editor.active().is_some_and(|d| d.is_dirty())
             || self.git.decorations.contains_key(&path);
         if copy {
