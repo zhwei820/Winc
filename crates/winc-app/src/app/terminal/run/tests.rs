@@ -129,7 +129,7 @@ fn go_test_file_runs_every_function_in_it() {
         func helper() {}\n\
         func TestB(t *testing.T) {}\n\
         func BenchmarkC(b *testing.B) {}\n";
-    let config = test_fn::go_file_test_config(text, path, folder).unwrap();
+    let config = test_fn::file_test_config(text, path, folder).unwrap();
     assert_eq!(config.name, "a_test.go");
     assert_eq!(
         config.args,
@@ -137,23 +137,81 @@ fn go_test_file_runs_every_function_in_it() {
     );
     assert_eq!(config.cwd.as_deref(), Some("app"));
     let benches = "func BenchmarkC(b *testing.B) {}\nfunc BenchmarkD(b *testing.B) {}\n";
-    let config = test_fn::go_file_test_config(benches, path, folder).unwrap();
+    let config = test_fn::file_test_config(benches, path, folder).unwrap();
     assert_eq!(
         config.args,
         ["-run", "^$", "-bench", "^(BenchmarkC|BenchmarkD)$", "."]
     );
-    assert!(test_fn::go_file_test_config("package app\n", path, folder).is_none());
+    assert!(test_fn::file_test_config("package app\n", path, folder).is_none());
 }
 
 /// Go：文件中有测试时 `package` 行有一项运行整个文件，没有测试时没有。
 #[test]
 fn go_package_line_runs_the_whole_file() {
     let text = "// Code generated.\n\npackage core\n\nfunc TestA(t *testing.T) {}\n";
-    assert_eq!(test_fn::go_file_entry_line(text), Some(2));
+    assert_eq!(test_fn::file_entry_line("a_test.go", text), Some(2));
     assert_eq!(
-        test_fn::go_file_entry_line("package core\n\nfunc helper() {}\n"),
+        test_fn::file_entry_line("a_test.go", "package core\n\nfunc helper() {}\n"),
         None
     );
+}
+
+/// Blood：只认行首的 `test "标题"`，标题还原转义后与 `blood test -k` 匹配的文字相同；转义写错的不算。
+#[test]
+fn blood_tests_are_found_with_decoded_titles() {
+    let text = r##"namespace app.a_tests
+test "one" { assert ok() }
+@tag("slow")
+test "cost $0, \"q\" it's" (seed: u64) {
+}
+test "price ${1} $$x \u{41}\x42 tab\t." {}
+test r#"raw "q" \n"# {}
+test r"C:\dir" {}
+    test "indented" {}
+test "bad \q" {}
+test "open
+test "" {}
+testing "x" {}
+fn test_helper() {}
+"##;
+    let names: Vec<_> = (test_fn::tests_in("main.blood", text).into_iter())
+        .map(|(line, name, ..)| (line, name))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (1, "one".into()),
+            (3, "cost $0, \"q\" it's".into()),
+            (5, "price ${1} $x AB tab\t.".into()),
+            (6, "raw \"q\" \\n".into()),
+            (7, "C:\\dir".into()),
+        ]
+    );
+}
+
+/// Blood：在文件所在的目录中按完整标题只跑一个测试；只有 `_tests.blood` 可以整个运行。
+#[test]
+fn blood_test_runs_one_title_or_the_whole_tests_file() {
+    let folder = Path::new("/repo");
+    let path = Path::new("/repo/std/a_tests.blood");
+    let text = "/// Doc.\nnamespace std.a_tests\n\ntest \"-x $HOME\" {}\n";
+    let config = test_fn::blood_test_config(text, path, folder).unwrap();
+    assert_eq!(config.name, "-x $HOME");
+    assert_eq!(config.cwd.as_deref(), Some("std"));
+    assert_eq!(
+        command_line(&config, ShellKind::Posix),
+        "blood test a_tests.blood '-k=-x $HOME' --exact"
+    );
+    let config = test_fn::file_test_config(text, path, folder).unwrap();
+    assert_eq!(config.name, "a_tests.blood");
+    assert_eq!(config.args, ["a_tests.blood"]);
+    assert_eq!(test_fn::file_entry_line("a_tests.blood", text), Some(1));
+
+    let main = Path::new("/repo/std/main.blood");
+    assert!(test_fn::blood_test_config(text, main, folder).is_some());
+    assert!(test_fn::file_test_config(text, main, folder).is_none());
+    assert_eq!(test_fn::file_entry_line("main.blood", text), None);
+    assert!(test_fn::file_test_config("namespace std.a_tests\n", path, folder).is_none());
 }
 
 /// Rust：测试属性下面的函数，带上文件内的 `mod` 路径；`#[ignore]` 写在前后都算，`mod` 结束后不再计入。

@@ -1,7 +1,8 @@
 //! 在终端中运行单个测试函数：Go 的 `_test.go` 文件中的 `TestXxx`（以及 `Benchmark`、`Fuzz`、
-//! `Example`），Rust 文件中带 `#[test]`（或 `#[tokio::test]` 这类 `…::test`）的函数。行号栏在这些
-//! 函数的那一行显示运行按钮，点击后按文件拼出只跑这一个测试的命令，交给运行配置的启动流程。Go 的
-//! 测试文件还可以在 `package` 那一行的按钮或「运行当前文件」整个运行（见 `script`）。
+//! `Example`），Rust 文件中带 `#[test]`（或 `#[tokio::test]` 这类 `…::test`）的函数，Blood 文件中的
+//! `test "标题"`。行号栏在这些函数的那一行显示运行按钮，点击后按文件拼出只跑这一个测试的命令，交给
+//! 运行配置的启动流程。Go 的 `_test.go` 和 Blood 的 `_tests.blood` 还可以在 `package`、`namespace`
+//! 那一行的按钮或「运行当前文件」整个运行（见 `script`）。
 //!
 //! 按行文本识别，不做语法分析：多行的属性、字符串里的 `mod x {` 会认错，认错时测试不会运行（过滤
 //! 不到），不会运行别的东西。运行是用户对这个函数明确的操作，与运行脚本一样不再询问。
@@ -23,6 +24,11 @@ use crate::app::App;
 enum Lang {
     Go,
     Rust,
+    /// `whole`：文件名以 `_tests.blood` 结尾，可以整个运行。其他文件交给 `blood test` 时会连同
+    /// 旁边的测试文件和调用方的测试一起运行，只提供单个测试。
+    Blood {
+        whole: bool,
+    },
 }
 
 /// 文件中的一个测试函数。
@@ -30,7 +36,7 @@ enum Lang {
 pub(crate) struct TestFn {
     /// 函数名所在的行（从 0 起）。
     pub line: usize,
-    /// 函数名。
+    /// 函数名；Blood 是还原转义后的标题。
     pub name: String,
     /// Rust：文件内嵌套的 `mod` 路径（如 `tests`），不在 `mod` 中时为空。
     module: String,
@@ -38,20 +44,24 @@ pub(crate) struct TestFn {
     bench: bool,
     /// Rust 带 `#[ignore]`：要加 `--include-ignored` 才会运行。
     ignored: bool,
-    /// Go 的 `package` 行：运行整个文件，`name` 为空。
+    /// Go 的 `package` 行、Blood 的 `namespace` 行：运行整个文件，`name` 为空。
     pub file: bool,
 }
 
 /// 各文档的测试函数：（计算时文档的版本号，测试函数）；文档内容变化后重新计算。
 pub(crate) type TestCache = RefCell<HashMap<DocumentId, (u64, Rc<[TestFn]>)>>;
 
-/// 按文件名判断语言：Go 只认 `_test.go`。
+/// 按文件名判断语言：Go 只认 `_test.go`；Blood 的测试可以写在任何文件中。
 fn lang_of(path: &Path) -> Option<Lang> {
     let name = path.file_name()?.to_str()?;
     if name.ends_with("_test.go") {
         Some(Lang::Go)
     } else if name.ends_with(".rs") {
         Some(Lang::Rust)
+    } else if name.ends_with(".blood") {
+        Some(Lang::Blood {
+            whole: name.ends_with("_tests.blood"),
+        })
     } else {
         None
     }
@@ -129,9 +139,60 @@ fn rust_mod_open(line: &str) -> Option<&str> {
     (!name.is_empty() && ident_end(name) == name.len()).then_some(name)
 }
 
-/// Go：文件中有测试时，在 `package` 行加一项运行整个文件。
-fn add_go_file_entry(found: &mut Vec<TestFn>, package: Option<usize>) {
-    let Some(line) = package.filter(|_| !found.is_empty()) else {
+/// Blood：行首是 `test "标题"` 或 `test r"标题"`（可带 `#`）时返回标题，与 `blood test -k` 匹配的
+/// 文字相同：还原转义，`$$` 是一个 `$`，`${…}` 不求值。转义写错时为 `None`。
+fn blood_test(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("test ")?.trim_start();
+    let (title, after) = if let Some(raw) = rest.strip_prefix('r') {
+        let body = raw.trim_start_matches('#');
+        let close = format!("\"{}", &raw[..raw.len() - body.len()]);
+        let (title, after) = body.strip_prefix('"')?.split_once(&close)?;
+        (title.to_owned(), after)
+    } else {
+        blood_string(rest.strip_prefix('"')?)?
+    };
+    let ends = after.is_empty() || after.starts_with([' ', '\t', '(', '{']);
+    (ends && !title.is_empty()).then_some(title)
+}
+
+/// Blood：`text` 从字符串左引号之后开始，返回（还原转义后的内容，右引号之后的文字）。
+fn blood_string(text: &str) -> Option<(String, &str)> {
+    let mut value = String::new();
+    let mut chars = text.chars();
+    loop {
+        match chars.next()? {
+            '"' => return Some((value, chars.as_str())),
+            '$' => {
+                if let Some(rest) = chars.as_str().strip_prefix('$') {
+                    chars = rest.chars();
+                }
+                value.push('$');
+            }
+            '\\' => value.push(match chars.next()? {
+                c @ ('"' | '\'' | '\\') => c,
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                '0' => '\0',
+                'x' => {
+                    let code = chars.next()?.to_digit(16)? * 16 + chars.next()?.to_digit(16)?;
+                    char::from_u32(code).filter(char::is_ascii)?
+                }
+                'u' => {
+                    let (code, rest) = chars.as_str().strip_prefix('{')?.split_once('}')?;
+                    chars = rest.chars();
+                    char::from_u32(u32::from_str_radix(code, 16).ok()?)?
+                }
+                _ => return None,
+            }),
+            c => value.push(c),
+        }
+    }
+}
+
+/// 文件中有测试时，在 `head` 行（Go 的 `package`、Blood 的 `namespace`）加一项运行整个文件。
+fn add_file_entry(found: &mut Vec<TestFn>, head: Option<usize>) {
+    let Some(line) = head.filter(|_| !found.is_empty()) else {
         return;
     };
     let at = found.partition_point(|t| t.line < line);
@@ -159,15 +220,15 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
     let mut mods: Vec<(usize, String)> = Vec::new();
     // Rust：紧挨着的上面几行属性中有没有测试属性、`#[ignore]`。
     let (mut is_test, mut ignored) = (false, false);
-    // Go：`package` 子句所在的行。
-    let mut package = None;
+    // Go 的 `package`、Blood 的 `namespace` 所在的行。
+    let mut head = None;
     for (index, line) in text.lines().enumerate() {
         let line = line.to_string();
         let line = line.trim_end();
         match lang {
             Lang::Go => {
-                if package.is_none() && line.starts_with("package ") {
-                    package = Some(index);
+                if head.is_none() && line.starts_with("package ") {
+                    head = Some(index);
                 }
                 if let Some((name, bench)) = go_test(line) {
                     found.push(TestFn {
@@ -175,6 +236,21 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
                         name: name.to_owned(),
                         module: String::new(),
                         bench,
+                        ignored: false,
+                        file: false,
+                    });
+                }
+            }
+            Lang::Blood { whole } => {
+                if whole && head.is_none() && line.starts_with("namespace ") {
+                    head = Some(index);
+                }
+                if let Some(name) = blood_test(line) {
+                    found.push(TestFn {
+                        line: index,
+                        name,
+                        module: String::new(),
+                        bench: false,
                         ignored: false,
                         file: false,
                     });
@@ -214,9 +290,7 @@ fn find_tests(lang: Lang, text: &Rope) -> Vec<TestFn> {
             }
         }
     }
-    if lang == Lang::Go {
-        add_go_file_entry(&mut found, package);
-    }
+    add_file_entry(&mut found, head);
     found
 }
 
@@ -262,9 +336,38 @@ fn go_config(tests: &[TestFn], name: String, path: &Path, folder: &Path) -> Opti
     })
 }
 
-/// 文件 `path` 是不是 Go 的测试文件。
-pub(super) fn is_go_test_file(path: &Path) -> bool {
-    lang_of(path) == Some(Lang::Go)
+/// Blood：在文件所在的目录中运行 `blood test`，由它向上找到包；`test` 为 `None` 时运行整个文件。
+/// 标题写成 `-k=标题`，以 `-` 开头时才不会被当作选项。
+fn blood_config(test: Option<&TestFn>, path: &Path, folder: &Path) -> Option<RunConfig> {
+    let file = path.file_name()?.to_string_lossy().into_owned();
+    let mut args = vec![file.clone()];
+    if let Some(test) = test {
+        args.extend([format!("-k={}", test.name), "--exact".into()]);
+    }
+    Some(RunConfig {
+        name: test.map_or(file, |test| test.name.clone()),
+        command: "blood test".into(),
+        args,
+        cwd: cwd_in(path.parent()?, folder),
+        ..RunConfig::default()
+    })
+}
+
+/// 运行测试文件 `path` 中全部测试 `tests` 的配置；没有测试或这种文件不能整个运行时为 `None`。
+fn file_config(tests: &[TestFn], path: &Path, folder: &Path) -> Option<RunConfig> {
+    match lang_of(path)? {
+        Lang::Go => {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            go_config(tests, name, path, folder)
+        }
+        Lang::Blood { whole: true } if !tests.is_empty() => blood_config(None, path, folder),
+        _ => None,
+    }
+}
+
+/// 文件 `path` 是不是可以整个运行的测试文件：Go 的 `_test.go`、Blood 的 `_tests.blood`。
+pub(super) fn is_test_file(path: &Path) -> bool {
+    matches!(lang_of(path), Some(Lang::Go | Lang::Blood { whole: true }))
 }
 
 /// Rust：从文件向上找到声明了 `[package]` 的 `Cargo.toml`，返回包的目录（跳过只有
@@ -404,14 +507,12 @@ impl App {
         let ws = self.editor.workspace.as_ref();
         let folder = ws.and_then(|ws| ws.folder_of(&path)).unwrap_or(root);
         let config = match lang_of(&path) {
-            Some(Lang::Go) if test.file => path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .and_then(|name| go_config(&tests, name, &path, folder)),
+            _ if test.file => file_config(&tests, &path, folder),
             Some(Lang::Go) => {
                 go_config(std::slice::from_ref(test), test.name.clone(), &path, folder)
             }
             Some(Lang::Rust) => rust_config(test, &path, folder),
+            Some(Lang::Blood { .. }) => blood_config(Some(test), &path, folder),
             None => None,
         };
         let Some(config) = config else {
@@ -437,9 +538,9 @@ impl App {
 }
 
 impl App {
-    /// 在终端中运行 Go 测试文件 `path` 中全部测试的配置：文件开着时按标签的内容找测试，否则读
+    /// 在终端中运行测试文件 `path`（见 [`is_test_file`]）中全部测试的配置：文件开着时按标签的内容找测试，否则读
     /// 磁盘上的文件。终端关着、文件在远端主机上或文件中没有测试时为 `None`。
-    pub(super) fn go_file_run(&self, path: &Path) -> Option<RunEntry> {
+    pub(super) fn test_file_run(&self, path: &Path) -> Option<RunEntry> {
         let root = self.editor.root()?;
         if !self.terminal_enabled()
             || winc_backend::is_remote(path)
@@ -453,15 +554,14 @@ impl App {
             Some(doc) => self.test_fns(doc)?,
             None => {
                 let text = winc_backend::fs::read_to_string(path).ok()?;
-                find_tests(Lang::Go, &Rope::from_str(&text)).into()
+                find_tests(lang_of(path)?, &Rope::from_str(&text)).into()
             }
         };
         let ws = self.editor.workspace.as_ref();
         let folder = ws.and_then(|ws| ws.folder_of(path)).unwrap_or(root);
-        let name = path.file_name()?.to_string_lossy().into_owned();
         Some(RunEntry {
             folder: folder.to_path_buf(),
-            config: go_config(&tests, name, path, folder)?,
+            config: file_config(&tests, path, folder)?,
             plugin: None,
             detected: false,
             install: None,
@@ -482,10 +582,10 @@ pub(super) fn tests_in(file: &str, text: &str) -> Vec<(usize, String, String, bo
         .collect()
 }
 
-/// 测试用：Go 文件中运行整个文件那一项所在的行。
+/// 测试用：文件 `file` 中运行整个文件那一项所在的行。
 #[cfg(test)]
-pub(super) fn go_file_entry_line(text: &str) -> Option<usize> {
-    let found = find_tests(Lang::Go, &Rope::from_str(text));
+pub(super) fn file_entry_line(file: &str, text: &str) -> Option<usize> {
+    let found = find_tests(lang_of(Path::new(file))?, &Rope::from_str(text));
     let file = found.iter().position(|t| t.file)?;
     assert_eq!(found.iter().filter(|t| t.file).count(), 1);
     Some(found[file].line)
@@ -500,11 +600,21 @@ pub(super) fn go_test_config(text: &str, path: &Path, folder: &Path) -> Option<R
     go_config(std::slice::from_ref(&test), test.name.clone(), path, folder)
 }
 
-/// 测试用：运行 Go 文件中全部测试的配置。
+/// 测试用：运行文件中全部测试的配置。
 #[cfg(test)]
-pub(super) fn go_file_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
-    let tests = find_tests(Lang::Go, &Rope::from_str(text));
-    go_config(&tests, "a_test.go".into(), path, folder)
+pub(super) fn file_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
+    file_config(
+        &find_tests(lang_of(path)?, &Rope::from_str(text)),
+        path,
+        folder,
+    )
+}
+
+/// 测试用：Blood 文件中第一个测试的运行配置。
+#[cfg(test)]
+pub(super) fn blood_test_config(text: &str, path: &Path, folder: &Path) -> Option<RunConfig> {
+    let tests = find_tests(lang_of(path)?, &Rope::from_str(text));
+    blood_config(tests.iter().find(|t| !t.file), path, folder)
 }
 
 /// 测试用：见 [`rust_target`]。

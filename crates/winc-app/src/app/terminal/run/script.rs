@@ -153,8 +153,8 @@ impl App {
     /// 返回在终端中运行文件 `path` 的配置（见 [`script_config`]）；不能运行时为 `None`，条件见
     /// [`App::script_shell`]。读取文件开头的两个字节。
     fn script_run(&self, path: &Path) -> Option<RunEntry> {
-        if super::test_fn::is_go_test_file(path) {
-            return self.go_file_run(path);
+        if super::test_fn::is_test_file(path) {
+            return self.test_file_run(path);
         }
         let (kind, root) = self.script_shell(path)?;
         let windows = cfg!(windows);
@@ -202,7 +202,7 @@ impl App {
         if windows && unc && winc_editor::wsl::locate(path).is_some() {
             return false;
         }
-        if super::test_fn::is_go_test_file(path) {
+        if super::test_fn::is_test_file(path) {
             return self.test_fns(doc).is_some_and(|tests| !tests.is_empty());
         }
         let text = doc.text().rope();
