@@ -2,6 +2,18 @@
 
 use crate::lang::Language;
 
+/// `latex` 的元数据。
+pub(in crate::lang) static LATEX: Language = Language {
+    id: "latex",
+    name: "LaTeX",
+    extensions: &["tex", "ltx", "sty", "cls", "dtx"],
+    limn: Some(limn::lang::tex),
+    line_comments: &["%"],
+    surround: &['$'],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `lean` 的元数据。
 pub(in crate::lang) static LEAN: Language = Language {
     id: "lean",
@@ -463,22 +475,5 @@ pub(in crate::lang) static PYTHON: Language = Language {
     triple_quotes: true,
     string_prefixes: &["f", "b", "u", "r", "t", "rb", "br", "fr", "rf", "tr", "rt"],
     indent_after: &[':', '(', '[', '{'],
-    ..crate::lang::DEFAULT
-};
-
-/// `qml` 的元数据。
-pub(in crate::lang) static QML: Language = Language {
-    id: "qml",
-    name: "QML",
-    extensions: &["qml", "qmltypes", "qmlproject"],
-    interpreters: &["qml", "qmlscene"],
-    limn: Some(limn::lang::qml),
-    capitalized_types: true,
-    line_comments: &["//"],
-    block_comments: &[("/*", "*/")],
-    single_quote_string: true,
-    backtick_string: true,
-    name_chars: &['$'],
-    indent_after: &['{', '(', '['],
     ..crate::lang::DEFAULT
 };

@@ -125,8 +125,8 @@ impl WebRepo {
     }
 
     /// 版本 `rev` 中文件 `path`（仓库内的相对路径，以 `/` 分隔）的网页，定位到 `lines`
-    /// （从 1 起的首行、末行，含末行）。
-    pub fn file(&self, rev: WebRev, path: &str, lines: (usize, usize)) -> String {
+    /// （从 1 起的首行、末行，含末行），为 `None` 时不定位。
+    pub fn file(&self, rev: WebRev, path: &str, lines: Option<(usize, usize)>) -> String {
         let at = match (self.forge, rev) {
             (Forge::GitHub, _) => "blob",
             (Forge::GitLab, _) => "-/blob",
@@ -137,16 +137,19 @@ impl WebRepo {
         let name = match rev {
             WebRev::Commit(name) | WebRev::Branch(name) => name,
         };
-        let (start, end) = lines;
-        let anchor = match (self.forge, start == end) {
-            (Forge::Bitbucket, true) => format!("lines-{start}"),
-            (Forge::Bitbucket, false) => format!("lines-{start}:{end}"),
-            (_, true) => format!("L{start}"),
-            (Forge::GitLab, false) => format!("L{start}-{end}"),
-            (_, false) => format!("L{start}-L{end}"),
-        };
         let path = encode(path.trim_start_matches('/'));
-        format!("{}/{at}/{}/{path}#{anchor}", self.base, encode(name))
+        let mut url = format!("{}/{at}/{}/{path}", self.base, encode(name));
+        if let Some((start, end)) = lines.filter(|&(start, end)| start > 0 && end >= start) {
+            let anchor = match (self.forge, start == end) {
+                (Forge::Bitbucket, true) => format!("#lines-{start}"),
+                (Forge::Bitbucket, false) => format!("#lines-{start}:{end}"),
+                (_, true) => format!("#L{start}"),
+                (Forge::GitLab, false) => format!("#L{start}-{end}"),
+                (_, false) => format!("#L{start}-L{end}"),
+            };
+            url.push_str(&anchor);
+        }
+        url
     }
 }
 
@@ -210,6 +213,42 @@ mod tag_tests {
         assert_eq!(
             repo(Forge::Bitbucket).tag("v1.0"),
             "https://host/o/r/src/v1.0"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_links_cover_all_forges_and_line_ranges() {
+        let gh = WebRepo::of("git@github.com:DEEIX-AI/Winc.git", |_| None).unwrap();
+        assert_eq!(
+            gh.file(WebRev::Commit("abc123"), "src/my file.rs", Some((10, 10))),
+            "https://github.com/DEEIX-AI/Winc/blob/abc123/src/my%20file.rs#L10"
+        );
+        assert_eq!(
+            gh.file(WebRev::Commit("abc123"), "src/main.rs", Some((10, 20))),
+            "https://github.com/DEEIX-AI/Winc/blob/abc123/src/main.rs#L10-L20"
+        );
+
+        let gl = WebRepo::of("https://gitlab.com/team/app.git", |_| None).unwrap();
+        assert_eq!(
+            gl.file(WebRev::Commit("deadbeef"), "a/b.rs", Some((3, 7))),
+            "https://gitlab.com/team/app/-/blob/deadbeef/a/b.rs#L3-7"
+        );
+
+        let bb = WebRepo::of("https://bitbucket.org/team/app.git", |_| None).unwrap();
+        assert_eq!(
+            bb.file(WebRev::Commit("deadbeef"), "a/b.rs", Some((3, 7))),
+            "https://bitbucket.org/team/app/src/deadbeef/a/b.rs#lines-3:7"
+        );
+
+        let gt = WebRepo::of("https://codeberg.org/team/app.git", |_| None).unwrap();
+        assert_eq!(
+            gt.file(WebRev::Commit("deadbeef"), "a/b.rs", Some((3, 7))),
+            "https://codeberg.org/team/app/src/commit/deadbeef/a/b.rs#L3-L7"
         );
     }
 }

@@ -230,6 +230,8 @@ impl StashOp {
 pub(super) enum Then {
     /// 没有了：说一声做完了。
     Nothing,
+    /// 推送结果提供 Git 输出入口，便于查看远端返回的评审链接等信息。
+    Pushed,
     /// 工作树变了：重新取工作树列表。
     Refresh,
     /// 克隆了仓库：重新取列表，打开它，`true` 是在新窗口打开。
@@ -1449,11 +1451,15 @@ impl App {
                     );
                 }
                 Ok((summary, then)) => {
-                    if summary.is_empty() {
-                        self.flash(t!("git-op-done", what = done.what));
+                    let message = if summary.is_empty() {
+                        t!("git-op-done", what = done.what)
                     } else {
-                        let what = done.what;
-                        self.flash(t!("git-op-done-summary", what = what, summary = summary));
+                        t!("git-op-done-summary", what = done.what, summary = summary)
+                    };
+                    if matches!(then, Then::Pushed) {
+                        self.notify_with(NoticeKind::Done, message, NoticeAction::GitOutput);
+                    } else {
+                        self.flash(message);
                     }
                     if let Then::RenamedBranch(old, new) = &then {
                         self.rename_favorite_branch(old, new);

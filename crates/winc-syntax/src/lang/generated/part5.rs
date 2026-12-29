@@ -2,6 +2,21 @@
 
 use crate::lang::Language;
 
+/// `wxml` 的元数据。
+pub(in crate::lang) static WXML: Language = Language {
+    id: "wxml",
+    name: "WXML",
+    extensions: &["wxml"],
+    limn: Some(limn::lang::wxml),
+    block_comments: &[("<!--", "-->")],
+    names_in_strings: true,
+    name_chars: &['-'],
+    indent_after: &['{'],
+    tag_indent: true,
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `wxs` 的元数据。
 pub(in crate::lang) static WXS: Language = Language {
     id: "wxs",

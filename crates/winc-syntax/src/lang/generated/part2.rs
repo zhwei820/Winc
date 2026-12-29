@@ -395,14 +395,11 @@ pub(in crate::lang) static JSON: Language = Language {
     name: "JSON",
     extensions: &[
         "json",
-        "jsonc",
         "json5",
         "jsonl",
         "ndjson",
         "geojson",
         "webmanifest",
-        "code-workspace",
-        "winc-project",
         "sublime-project",
     ],
     file_names: &[
@@ -414,6 +411,20 @@ pub(in crate::lang) static JSON: Language = Language {
         "composer.lock",
         "flake.lock",
     ],
+    limn: Some(limn::lang::json),
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    indent_after: &['{', '['],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
+/// `jsonc` 的元数据。
+pub(in crate::lang) static JSONC: Language = Language {
+    id: "jsonc",
+    name: "JSONC",
+    extensions: &["jsonc", "code-workspace", "winc-project"],
+    file_names: &["tsconfig.json", "jsconfig.json", ".eslintrc.json"],
     limn: Some(limn::lang::json),
     line_comments: &["//"],
     block_comments: &[("/*", "*/")],
@@ -480,17 +491,5 @@ pub(in crate::lang) static KOTLIN: Language = Language {
     nested_comments: true,
     triple_quotes: true,
     indent_after: &['{', '(', '['],
-    ..crate::lang::DEFAULT
-};
-
-/// `latex` 的元数据。
-pub(in crate::lang) static LATEX: Language = Language {
-    id: "latex",
-    name: "LaTeX",
-    extensions: &["tex", "ltx", "sty", "cls", "dtx"],
-    limn: Some(limn::lang::tex),
-    line_comments: &["%"],
-    surround: &['$'],
-    indent_unit: "  ",
     ..crate::lang::DEFAULT
 };

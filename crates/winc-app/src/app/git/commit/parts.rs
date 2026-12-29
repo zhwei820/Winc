@@ -42,16 +42,17 @@ impl App {
     /// 在 `panel` 里排提交视图（不含分支一组）。
     fn commit_parts_in(&self, panel: Rect) -> CommitParts {
         let header = Rect::new(panel.x, panel.y, panel.w, SIDEBAR_HEADER);
-        let tool = |i: usize| {
-            let x = header.right() - 8.0 - (4 - i) as f32 * TOOL;
-            Rect::new(x, header.y + (header.h - TOOL) / 2.0, TOOL, TOOL)
-        };
-        let tools = [
-            (tool(0), CommitTarget::Log),
-            (tool(1), CommitTarget::Refresh),
-            (tool(2), CommitTarget::CollapseAll),
-            (tool(3), CommitTarget::More),
-        ];
+        let tools = winc_layout::sidebar_tools(
+            header,
+            self.hits.project_right,
+            [
+                CommitTarget::Log,
+                CommitTarget::Refresh,
+                CommitTarget::CollapseAll,
+                CommitTarget::More,
+            ],
+            None,
+        );
         let inner_x = panel.x + MARGIN;
         let inner_w = (panel.w - 2.0 * MARGIN).max(0.0);
 

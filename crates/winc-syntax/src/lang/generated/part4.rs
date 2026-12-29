@@ -2,6 +2,23 @@
 
 use crate::lang::Language;
 
+/// `qml` 的元数据。
+pub(in crate::lang) static QML: Language = Language {
+    id: "qml",
+    name: "QML",
+    extensions: &["qml", "qmltypes", "qmlproject"],
+    interpreters: &["qml", "qmlscene"],
+    limn: Some(limn::lang::qml),
+    capitalized_types: true,
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    single_quote_string: true,
+    backtick_string: true,
+    name_chars: &['$'],
+    indent_after: &['{', '(', '['],
+    ..crate::lang::DEFAULT
+};
+
 /// `r` 的元数据。
 pub(in crate::lang) static R: Language = Language {
     id: "r",
@@ -491,20 +508,5 @@ pub(in crate::lang) static WGSL: Language = Language {
     block_comments: &[("/*", "*/")],
     nested_comments: true,
     indent_after: &['{', '(', '['],
-    ..crate::lang::DEFAULT
-};
-
-/// `wxml` 的元数据。
-pub(in crate::lang) static WXML: Language = Language {
-    id: "wxml",
-    name: "WXML",
-    extensions: &["wxml"],
-    limn: Some(limn::lang::wxml),
-    block_comments: &[("<!--", "-->")],
-    names_in_strings: true,
-    name_chars: &['-'],
-    indent_after: &['{'],
-    tag_indent: true,
-    indent_unit: "  ",
     ..crate::lang::DEFAULT
 };

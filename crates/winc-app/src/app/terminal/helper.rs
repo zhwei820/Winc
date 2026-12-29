@@ -719,6 +719,8 @@ impl App {
                 apply_agent(&mut env);
                 apply_docker(&mut env, host.as_ref(), docker_env);
                 let askpass = host.as_ref().and_then(|host| ssh_askpass(host, &mut env));
+                let mut tab = TermTab::new(id, size);
+                tab.set_launch_target(host, open_host.as_ref(), &launch);
                 let spawn = ToHelper::Spawn {
                     tab: id,
                     program: launch.program,
@@ -745,15 +747,12 @@ impl App {
                         rest: 0,
                     });
                 }
-                let mut tab = TermTab::new(id, size);
                 tab.instance = t.reserve_instance();
                 tab.slack = slack;
                 tab.name = names.get(i).cloned().unwrap_or_default();
                 tab.shell = chosen;
                 tab.typed = typed;
                 tab.output = output;
-                tab.set_host_shown(host.is_some() && host != open_host);
-                tab.set_remote_target(host);
                 tab.askpass = askpass;
                 // shell 报告当前目录之前先记下启动目录：此时重启标签或保存现场仍回到这里，
                 // 远端的终端不会因目录为空而换成本机的 shell。
@@ -830,6 +829,8 @@ impl App {
                 let askpass = (host.as_ref()).and_then(|host| ssh_askpass(host, &mut start.env));
                 let id = start.reserved.unwrap_or_else(|| t.reserve_id());
                 let instance = start.instance.unwrap_or_else(|| t.reserve_instance());
+                let mut tab = TermTab::new(id, size);
+                tab.set_launch_target(host, open_host.as_ref(), &start.launch);
                 let spawn = ToHelper::Spawn {
                     tab: id,
                     program: start.launch.program,
@@ -845,12 +846,9 @@ impl App {
                     record: None,
                 };
                 channel::start(client, start.launch.remote, spawn);
-                let mut tab = TermTab::new(id, size);
                 tab.instance = instance;
                 tab.slack = slack;
                 tab.name = start.label;
-                tab.set_host_shown(host.is_some() && host != open_host);
-                tab.set_remote_target(host);
                 tab.cwd = os_bytes(dir.as_os_str());
                 tab.run = Some(start.entry);
                 tab.askpass = askpass;
@@ -1094,6 +1092,7 @@ impl App {
                     line,
                     col,
                 } => self.terminal_open(id, &path, directory, line, col),
+                Event::OpenUrl(url) => self.terminal_open_url(id, &url),
                 // 命令边界由辅助进程切成块再发（`Blocks`）。
                 Event::Command(_) => {}
             },
@@ -1206,7 +1205,7 @@ fn message_tab(message: &FromHelper) -> Option<u16> {
     match message {
         FromHelper::Hello { .. }
         | FromHelper::Event {
-            event: Event::Open { .. },
+            event: Event::Open { .. } | Event::OpenUrl(_),
             ..
         } => None,
         FromHelper::Frame { tab, .. }

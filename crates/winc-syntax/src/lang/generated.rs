@@ -110,6 +110,7 @@ pub(super) static LANGUAGES: &[&Language] = &[
     &GITATTRIBUTES,
     &CODEOWNERS,
     &JSON,
+    &JSONC,
     &HTTP,
     &HTML,
     &XML,
