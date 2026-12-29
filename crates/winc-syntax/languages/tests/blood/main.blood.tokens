@@ -1,0 +1,196 @@
+  1 | #!/usr/bin/env blood
+    | ^^^^^^^^^^^^^^^^^^^^ comment
+  2 | namespace app.main;
+    | ^^^^^^^^^ keyword
+    |               ^^^^ property
+  3 | 
+  4 | /// Doc comment.
+    | ^^^^^^^^^^^^^^^^ comment
+  5 | @derive(Copy, std.Json)
+    | ^^^^^^^ decorator
+    |         ^^^^ type
+    |                   ^^^^ type
+  6 | pub linear struct Point<T> { pub x: T, priv from: u64 }
+    | ^^^ keyword
+    |     ^^^^^^ keyword
+    |            ^^^^^^ keyword
+    |                   ^^^^^ type
+    |                              ^^^ keyword
+    |                                        ^^^^ keyword
+    |                                                   ^^^ builtin
+  7 | 
+  8 | pub trait Shape { fn area(self) -> f64 }
+    | ^^^ keyword
+    |     ^^^^^ keyword
+    |           ^^^^^ type
+    |                   ^^ keyword
+    |                      ^^^^ function
+    |                           ^^^^ builtin
+    |                                    ^^^ builtin
+  9 | impl Shape for Point<f64> { fn area(self) -> f64 { self.x * 2.5e3 } }
+    | ^^^^ keyword
+    |      ^^^^^ type
+    |            ^^^ keyword
+    |                ^^^^^ type
+    |                      ^^^ builtin
+    |                             ^^ keyword
+    |                                ^^^^ function
+    |                                     ^^^^ builtin
+    |                                              ^^^ builtin
+    |                                                    ^^^^ builtin
+    |                                                         ^ property
+    |                                                             ^^^^^ number
+ 10 | 
+ 11 | extern service Net { @#abc123 fn dial(host: view str) -> u64 }
+    | ^^^^^^ keyword
+    |        ^^^^^^^ keyword
+    |                ^^^ type
+    |                      ^^^^^^^^ decorator
+    |                               ^^ keyword
+    |                                  ^^^^ function
+    |                                             ^^^^ keyword
+    |                                                  ^^^ builtin
+    |                                                          ^^^ builtin
+ 12 | 
+ 13 | // Contextual words stay names here.
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment
+ 14 | fn slice(from: u64, view: [u8], default: bool) -> u64 needs { std.sys.Fs } fails { IoError } {
+    | ^^ keyword
+    |    ^^^^^ function
+    |                ^^^ builtin
+    |                            ^^ builtin
+    |                                          ^^^^ builtin
+    |                                                   ^^^ builtin
+    |                                                       ^^^^^ keyword
+    |                                                                   ^^^ property
+    |                                                                       ^^ type
+    |                                                                            ^^^^^ keyword
+    |                                                                                    ^^^^^^^ type
+ 15 |     let scope = from + view.len()
+    |     ^^^ keyword
+    |                             ^^^ function
+ 16 |     let type = scope.default
+    |     ^^^ keyword
+    |                      ^^^^^^^ property
+ 17 |     if view is .Some(v) && v.from == 0xFFu8 { return from }
+    |     ^^ keyword
+    |             ^^ keyword
+    |                 ^^^^ type
+    |                              ^^^^ property
+    |                                      ^^^^^^ number
+    |                                               ^^^^^^ keyword
+ 18 |     for i in 0..n { total += pair.0 }
+    |     ^^^ keyword
+    |           ^^ keyword
+    |              ^ number
+    |                                   ^ number
+ 19 |     std.mem.take<Vec<u8>>(mut buf)
+    |         ^^^ property
+    |             ^^^^ function
+    |                  ^^^ type
+    |                      ^^ builtin
+    |                           ^^^ keyword
+ 20 |     r#type(simd<u8, 16>.zero())
+    |     ^^^^^^ function
+    |            ^^^^ builtin
+    |                 ^^ builtin
+    |                     ^^ number
+    |                         ^^^^ function
+ 21 | }
+ 22 | 
+ 23 | test "strings" {
+    | ^^^^ keyword
+    |      ^^^^^^^^^ string
+ 24 |     let a = "hi $name costs $$5 ${u.age + f("}", { 1 })} \n\u{1F600}"
+    |     ^^^ keyword
+    |             ^^^^ string
+    |                 ^^^^^ interpolation
+    |                      ^^^^^^^ string
+    |                             ^^ escape
+    |                               ^^ string
+    |                                 ^^ interpolation
+    |                                     ^^^ property
+    |                                           ^ function
+    |                                             ^^^ string
+    |                                                    ^ number
+    |                                                        ^ interpolation
+    |                                                         ^ string
+    |                                                          ^^ escape
+    |                                                            ^^^^^^^^^ escape
+    |                                                                     ^ string
+ 25 |     let b = r#"raw "$x" \n"# + r"C:\dir"
+    |     ^^^ keyword
+    |             ^^^^^^^^^^^^^^^^ string
+    |                                ^^^^^^^^^ string
+ 26 |     let c = b"\x00$x" + c"z"
+    |     ^^^ keyword
+    |             ^^ string
+    |               ^^^^ escape
+    |                   ^^^ string
+    |                         ^^^^ string
+ 27 |     let d = std.url"https://$host/"
+    |     ^^^ keyword
+    |                 ^^^ property
+    |                    ^^^^^^^^^ string
+    |                             ^^^^^ interpolation
+    |                                  ^^ string
+ 28 |     let e = """
+    |     ^^^ keyword
+    |             ^^^ string
+ 29 |         keep "quotes" and """ here
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string
+ 30 |         ${if ok {
+    | ^^^^^^^^ string
+    |         ^^ interpolation
+    |           ^^ keyword
+ 31 |             "yes"
+    |             ^^^^^ string
+ 32 |         } else { "no" }} $name
+    |           ^^^^ keyword
+    |                  ^^^^ string
+    |                        ^ interpolation
+    |                         ^ string
+    |                          ^^^^^ interpolation
+ 33 |         """
+    | ^^^^^^^^^^^ string
+ 34 |     let f = '\'' == '{'
+    |     ^^^ keyword
+    |             ^^^^ string
+    |                     ^^^ string
+ 35 |     let g = "two
+    |     ^^^ keyword
+    |             ^^^^ string
+ 36 | lines"
+    | ^^^^^^ string
+ 37 |     try { read()? } catch { NotFound {} => 1_000 }
+    |     ^^^ keyword
+    |           ^^^^ function
+    |                     ^^^^^ keyword
+    |                             ^^^^^^^^ type
+    |                                            ^^^^^ number
+ 38 | }
+ 39 | 
+ 40 | pub fn main() -> u8 {
+    | ^^^ keyword
+    |     ^^ keyword
+    |        ^^^^ function
+    |                  ^^ builtin
+ 41 |     scope(max_concurrency = 4) { fork { work() } }
+    |     ^^^^^ keyword
+    |                             ^ number
+    |                                  ^^^^ keyword
+    |                                         ^^^^ function
+ 42 |     with_timeout(5) { race { a(), b() } }
+    |     ^^^^^^^^^^^^ keyword
+    |                  ^ number
+    |                       ^^^^ keyword
+    |                              ^ function
+    |                                   ^ function
+ 43 |     quote { $(sig.def).$name(${x}) }
+    |     ^^^^^ keyword
+    |             ^ interpolation
+    |                   ^^^ property
+    |                        ^^^^^ interpolation
+    |                              ^^ interpolation
+    |                                 ^ interpolation
+ 44 | }

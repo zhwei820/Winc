@@ -2,6 +2,23 @@
 
 use crate::lang::Language;
 
+/// `wxs` 的元数据。
+pub(in crate::lang) static WXS: Language = Language {
+    id: "wxs",
+    name: "WXS",
+    extensions: &["wxs"],
+    limn: Some(limn::lang::js),
+    capitalized_types: true,
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    single_quote_string: true,
+    backtick_string: true,
+    name_chars: &['$'],
+    indent_after: &['{', '(', '['],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `wxss` 的元数据。
 pub(in crate::lang) static WXSS: Language = Language {
     id: "wxss",

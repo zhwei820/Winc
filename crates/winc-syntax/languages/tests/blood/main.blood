@@ -1,0 +1,44 @@
+#!/usr/bin/env blood
+namespace app.main;
+
+/// Doc comment.
+@derive(Copy, std.Json)
+pub linear struct Point<T> { pub x: T, priv from: u64 }
+
+pub trait Shape { fn area(self) -> f64 }
+impl Shape for Point<f64> { fn area(self) -> f64 { self.x * 2.5e3 } }
+
+extern service Net { @#abc123 fn dial(host: view str) -> u64 }
+
+// Contextual words stay names here.
+fn slice(from: u64, view: [u8], default: bool) -> u64 needs { std.sys.Fs } fails { IoError } {
+    let scope = from + view.len()
+    let type = scope.default
+    if view is .Some(v) && v.from == 0xFFu8 { return from }
+    for i in 0..n { total += pair.0 }
+    std.mem.take<Vec<u8>>(mut buf)
+    r#type(simd<u8, 16>.zero())
+}
+
+test "strings" {
+    let a = "hi $name costs $$5 ${u.age + f("}", { 1 })} \n\u{1F600}"
+    let b = r#"raw "$x" \n"# + r"C:\dir"
+    let c = b"\x00$x" + c"z"
+    let d = std.url"https://$host/"
+    let e = """
+        keep "quotes" and """ here
+        ${if ok {
+            "yes"
+        } else { "no" }} $name
+        """
+    let f = '\'' == '{'
+    let g = "two
+lines"
+    try { read()? } catch { NotFound {} => 1_000 }
+}
+
+pub fn main() -> u8 {
+    scope(max_concurrency = 4) { fork { work() } }
+    with_timeout(5) { race { a(), b() } }
+    quote { $(sig.def).$name(${x}) }
+}

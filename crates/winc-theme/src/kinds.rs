@@ -343,6 +343,7 @@ fn by_extension(ext: &str) -> Option<(FileGlyph, [u32; 2])> {
         "sql" | "psql" | "mysql" | "pgsql" => (Database, YELLOW),
         "prisma" | "graphql" | "gql" => (Code, PINK),
         "rb" | "erb" | "rake" | "gemspec" => (Letters("RB"), RED),
+        "blood" => (Code, RED),
         "php" | "phtml" => (Code, [0x8F9BD8, 0x4D5AA0]),
         "lua" | "luau" => (Code, [0x6C8FE0, 0x2A4FB0]),
         "dart" => (Code, DART),

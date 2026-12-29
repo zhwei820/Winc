@@ -2,6 +2,7 @@
 python
 rust
 rattle
+blood
 typescript
 javascript
 arkts

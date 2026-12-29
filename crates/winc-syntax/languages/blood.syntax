@@ -1,0 +1,9 @@
+language blood
+name Blood
+extensions blood
+interpreters blood
+comment line //
+indent-after "{(["
+editor triple-quotes
+string-prefixes b c r
+limn embedded

@@ -172,6 +172,19 @@ pub(in crate::lang) static BATCH: Language = Language {
     ..crate::lang::DEFAULT
 };
 
+/// `blood` 的元数据。
+pub(in crate::lang) static BLOOD: Language = Language {
+    id: "blood",
+    name: "Blood",
+    extensions: &["blood"],
+    interpreters: &["blood"],
+    line_comments: &["//"],
+    triple_quotes: true,
+    string_prefixes: &["b", "c", "r"],
+    indent_after: &['{', '(', '['],
+    ..crate::lang::DEFAULT
+};
+
 /// `c` 的元数据。
 pub(in crate::lang) static C: Language = Language {
     id: "c",
@@ -416,23 +429,6 @@ pub(in crate::lang) static DOTENV: Language = Language {
     limn: Some(limn::lang::dotenv),
     line_comments: &["#"],
     single_quote_string: true,
-    indent_unit: "  ",
-    ..crate::lang::DEFAULT
-};
-
-/// `elixir` 的元数据。
-pub(in crate::lang) static ELIXIR: Language = Language {
-    id: "elixir",
-    name: "Elixir",
-    extensions: &["ex", "exs"],
-    file_names: &["mix.lock"],
-    interpreters: &["elixir"],
-    limn: Some(limn::lang::elixir),
-    capitalized_types: true,
-    line_comments: &["#"],
-    single_quote_string: true,
-    triple_quotes: true,
-    name_suffixes: &['?', '!'],
     indent_unit: "  ",
     ..crate::lang::DEFAULT
 };

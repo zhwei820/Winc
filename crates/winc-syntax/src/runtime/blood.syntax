@@ -1,0 +1,87 @@
+# Blood：语法见 https://github.com/anomalyco/blood 的 `compiler/syntax/parse`。
+# `from`、`view`、`default`、`scope` 等上下文关键字也常用作普通名字，只在后文符合关键字用法时着色。
+language blood
+name Blood
+extensions blood
+comment line "//"
+
+keywords keyword
+  namespace pub priv fn struct enum const test requires ensures mut move let if else match loop
+  for while recur continue return break region assert fail try provide defer errdefer
+keywords builtin
+  true false self Self bool str u8 u16 u32 u64 i8 i16 i32 i64 f16 f32 f64
+role word capitalized -> type
+role word before ( -> function
+role property before ( -> function
+
+mode code
+  @spaces
+  /^#!.*/   comment
+  /\/\/.*/   comment
+  /@#?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/   decorator
+  /r#*"/   string push raw delim "r\"" "\"$"
+  /"""/   string push block ahead /[ \t]*\r?$/
+  /[bc]"/   string push bytes
+  /"/   string push double
+  /'(?:\\(?:x[0-9a-fA-F]{2}|u\{\+?[0-9a-fA-F]+\}|.)|[^'\\\x80-\xff]|[\xc0-\xff][\x80-\xbf]+)'/   string
+  @holes
+  /\$/   interpolation ahead /\(/
+  /(?:type|trait|impl|service|layer|bundle|linear|shareable|extern|default|prop|dyn|view|from)/   keyword ahead /[ \t]+[A-Za-z_"\[]/
+  /(?:type|service|layer|bundle|default|prop|view|from)/   word ahead /[ \t]+(?:is|in)[ \t]/
+  /impl/   keyword ahead /</
+  /(?:is|in|where|needs|fails|catch)/   keyword ahead /[ \t]+[^ \t\r=:,)]/
+  /(?:is|in|where|needs|fails|catch)/   keyword ahead /[ \t]*\r?$/
+  /(?:scope|fork|all|race|race_ok|quote)/   keyword ahead /[ \t]*\{/
+  /scope/   keyword ahead /[ \t]*\([ \t]*max_concurrency/
+  /with_timeout/   keyword ahead /[ \t]*\(/
+  /(?:simd|buf)/   builtin ahead /</
+  /0[xX][0-9a-fA-F_]+(?:[iu](?:8|16|32|64))?/   number
+  /0[oO][0-7_]+(?:[iu](?:8|16|32|64))?/   number
+  /0[bB][01_]+(?:[iu](?:8|16|32|64))?/   number
+  /[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9_]+)?(?:[iu](?:8|16|32|64)|f32|f64)?/   number
+  /\.\.[.=]?/   text
+  /[A-Z][A-Za-z0-9_]*/   type lead /\./
+  /(?:r#)?[a-z_][A-Za-z0-9_]*/   property lead /\./
+  /(?:r#)?[a-z_][A-Za-z0-9_]*/   function ahead /<[A-Za-z0-9_.,:<>\[\] ]*>\(/
+  /(?:r#)?[a-z_][A-Za-z0-9_]*/   function lead /\./ ahead /<[A-Za-z0-9_.,:<>\[\] ]*>\(/
+  /(?:r#)?[A-Za-z_][A-Za-z0-9_]*/   word
+
+# `${ .. }` 中的表达式，其中成对的花括号由 `braces` 计数。
+mode hole base code
+  /\{/   text push braces
+  /\}/   interpolation pop
+
+mode braces base code
+  /\{/   text open
+  /\}/   text close
+
+mode double kind string
+  /"/   string pop
+  @escapes
+  @holes
+  /[^"\\$]+/   string
+
+# 块字符串的结束符只能位于行首的缩进之后。
+mode block kind string
+  /^[ \t]*"""/   string pop
+  @escapes
+  @holes
+  /[^"\\$]+/   string
+
+mode bytes kind string
+  /"/   string pop
+  /\\(?:x[0-9a-fA-F]{2}|u\{\+?[0-9a-fA-F]+\}|.)/   escape
+  /[^"\\]+/   string
+
+mode raw kind string until-delim
+
+fragment escapes
+  /\\(?:x[0-9a-fA-F]{2}|u\{\+?[0-9a-fA-F]+\}|.)/   escape
+  /\$\$/   escape
+
+fragment holes
+  /\$\{/   interpolation push hole
+  /\$[A-Za-z_][A-Za-z0-9_]*/   interpolation
+
+fragment spaces
+  /[ \t]+/   skip

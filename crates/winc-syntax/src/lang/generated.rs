@@ -18,6 +18,7 @@ pub(super) static LANGUAGES: &[&Language] = &[
     &PYTHON,
     &RUST,
     &RATTLE,
+    &BLOOD,
     &TYPESCRIPT,
     &JAVASCRIPT,
     &ARKTS,

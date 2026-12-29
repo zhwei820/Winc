@@ -2,6 +2,22 @@
 
 use crate::lang::Language;
 
+/// `r` 的元数据。
+pub(in crate::lang) static R: Language = Language {
+    id: "r",
+    name: "R",
+    extensions: &["r", "rprofile"],
+    file_names: &[".Rprofile"],
+    interpreters: &["Rscript"],
+    limn: Some(limn::lang::r),
+    line_comments: &["#"],
+    single_quote_string: true,
+    backtick_string: true,
+    indent_after: &['{', '(', '['],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `rattle` 的元数据。
 pub(in crate::lang) static RATTLE: Language = Language {
     id: "rattle",
@@ -489,23 +505,6 @@ pub(in crate::lang) static WXML: Language = Language {
     name_chars: &['-'],
     indent_after: &['{'],
     tag_indent: true,
-    indent_unit: "  ",
-    ..crate::lang::DEFAULT
-};
-
-/// `wxs` 的元数据。
-pub(in crate::lang) static WXS: Language = Language {
-    id: "wxs",
-    name: "WXS",
-    extensions: &["wxs"],
-    limn: Some(limn::lang::js),
-    capitalized_types: true,
-    line_comments: &["//"],
-    block_comments: &[("/*", "*/")],
-    single_quote_string: true,
-    backtick_string: true,
-    name_chars: &['$'],
-    indent_after: &['{', '(', '['],
     indent_unit: "  ",
     ..crate::lang::DEFAULT
 };

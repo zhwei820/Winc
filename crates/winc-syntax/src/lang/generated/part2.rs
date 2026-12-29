@@ -2,6 +2,23 @@
 
 use crate::lang::Language;
 
+/// `elixir` 的元数据。
+pub(in crate::lang) static ELIXIR: Language = Language {
+    id: "elixir",
+    name: "Elixir",
+    extensions: &["ex", "exs"],
+    file_names: &["mix.lock"],
+    interpreters: &["elixir"],
+    limn: Some(limn::lang::elixir),
+    capitalized_types: true,
+    line_comments: &["#"],
+    single_quote_string: true,
+    triple_quotes: true,
+    name_suffixes: &['?', '!'],
+    indent_unit: "  ",
+    ..crate::lang::DEFAULT
+};
+
 /// `elm` 的元数据。
 pub(in crate::lang) static ELM: Language = Language {
     id: "elm",
@@ -474,21 +491,6 @@ pub(in crate::lang) static LATEX: Language = Language {
     limn: Some(limn::lang::tex),
     line_comments: &["%"],
     surround: &['$'],
-    indent_unit: "  ",
-    ..crate::lang::DEFAULT
-};
-
-/// `lean` 的元数据。
-pub(in crate::lang) static LEAN: Language = Language {
-    id: "lean",
-    name: "Lean",
-    extensions: &["lean"],
-    limn: Some(limn::lang::lean),
-    capitalized_types: true,
-    line_comments: &["--"],
-    block_comments: &[("/-", "-/")],
-    nested_comments: true,
-    name_chars: &['\'', '!', '?'],
     indent_unit: "  ",
     ..crate::lang::DEFAULT
 };
