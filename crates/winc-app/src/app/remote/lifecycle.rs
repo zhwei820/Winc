@@ -181,6 +181,7 @@ impl App {
         }
         self.link.shared.stop_recovery(Some(target));
         remote::disconnect(target);
+        passwords::forget_session(target.as_str());
     }
 
     /// 关闭 SSH 远程模块时调用：断开全部非 WSL 的远端连接（WSL 为本机子系统，不受该开关影响）。

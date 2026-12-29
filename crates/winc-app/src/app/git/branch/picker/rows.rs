@@ -16,6 +16,9 @@ pub fn locals_key(recent: bool) -> (bool, String) {
     (false, name.to_owned())
 }
 
+/// 不搜索时标签一组列出的标签数（最近创建的）。
+const RECENT_TAGS: usize = 10;
+
 /// 排列分支选择器时用到的内容。
 pub struct BranchList<'a> {
     /// 全部分支。

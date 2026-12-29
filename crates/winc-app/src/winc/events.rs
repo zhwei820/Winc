@@ -13,6 +13,12 @@ impl ApplicationHandler<Envelope> for Winc {
         self.after_event(event_loop);
     }
 
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        for slot in &mut self.windows {
+            slot.app.suspended(event_loop);
+        }
+    }
+
     fn user_event(&mut self, event_loop: &ActiveEventLoop, envelope: Envelope) {
         match envelope.event {
             UserEvent::Launched(launch, answer) => self.launched(event_loop, *launch, answer),
@@ -123,6 +129,8 @@ impl ApplicationHandler<Envelope> for Winc {
                     crate::updates::check();
                 }
             }
+            UserEvent::SolPriceTick => self.sol_price_tick(),
+            UserEvent::SolPriceFetched(result) => self.sol_price_fetched(result),
             UserEvent::PluginSecrets(done) => self.secrets_done(event_loop, envelope.to, done),
             event => {
                 // 发出事件的窗口已经关掉了：后台任务的结果没有窗口接收，直接丢弃。
@@ -168,6 +176,23 @@ impl ApplicationHandler<Envelope> for Winc {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // 输入法的文字改变时 GameActivity 唤醒事件循环，但 winit 不转交：在这里读出来交给当前窗口。
+        #[cfg(target_os = "android")]
+        {
+            let id = self
+                .active_key()
+                .and_then(|key| self.by_key(key)?.window_id());
+            for ime in crate::android::ime::poll() {
+                if let Some(id) = id {
+                    self.window_event(event_loop, id, WindowEvent::Ime(ime));
+                }
+            }
+            if let Some(theme) = crate::android::system_theme_change() {
+                for slot in &mut self.windows {
+                    slot.app.system_theme_changed(theme);
+                }
+            }
+        }
         let wake = self.next_wake();
         let ask = self.windows.iter().any(|slot| slot.app.asks_before_quit());
         self.shared.ask_on_quit.store(ask, Ordering::Relaxed);

@@ -64,6 +64,7 @@ pub(in crate::app) const MENUS: [&[Option<Action>]; 5] = {
             None,
             Some(ToggleSidebar),
             Some(ShowFiles),
+            Some(ShowOpenEditors),
             Some(ShowOutline),
             Some(ToggleTerminal),
             Some(ShowDebugPanel),

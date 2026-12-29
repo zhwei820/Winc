@@ -20,6 +20,8 @@ pub(crate) enum SyncState {
     InSync,
     /// 分支还没有上游：发布到远程。
     Publish,
+    /// 配了上游，但远程的获取规则不包含它（见 `Branch::unmapped`）：不知道和上游差多少。
+    Unmapped,
     /// 领先上游 `n` 个提交：推送。
     Push(u32),
     /// 落后上游 `n` 个提交：拉取。
@@ -87,6 +89,9 @@ impl App {
         if self.git.branches.is_empty() {
             return SyncState::Hidden;
         }
+        if (self.git.branches.iter()).any(|b| b.current && !b.remote && b.unmapped.is_some()) {
+            return SyncState::Unmapped;
+        }
         if !self.has_upstream() {
             return SyncState::Publish;
         }
@@ -98,7 +103,8 @@ impl App {
         }
     }
 
-    /// 点击同步控件：有差异时同步，没有上游时发布，其余时候获取远程更新。
+    /// 点击同步控件：有差异时同步，没有上游时发布，没有远程时提示发布到 GitHub，其余时候获取
+    /// 远程更新。
     ///
     /// 会推送的发布和同步先确认（[`App::ask_push`]）；只拉取时不确认。
     pub(in crate::app) fn git_sync(&mut self) {
@@ -106,7 +112,8 @@ impl App {
             SyncState::Publish => self.run_branch_command(MenuCommand::GitPush),
             SyncState::Push(_) | SyncState::Both { .. } => self.ask_push(PushIntent::Sync),
             SyncState::Pull(_) => self.run_git_sync(false),
-            SyncState::NoRemote | SyncState::Hidden | SyncState::InSync => {
+            SyncState::NoRemote => self.offer_github_publish(),
+            SyncState::Hidden | SyncState::InSync | SyncState::Unmapped => {
                 self.run_branch_command(MenuCommand::GitFetch);
             }
         }
@@ -120,6 +127,7 @@ impl App {
     /// 同步当前分支，之后把一并提交了的其他仓库 `others` 推送出去（见 [`push_with_others`]）。
     /// 当前分支需要先确认强制推送时，`others` 不等确认，失败的原因随询问一起交回。
     pub(super) fn run_git_sync_with(&mut self, others: Vec<PathBuf>, force: bool) {
+        self.note_push(&PushSource::Head);
         let Some(root) = self.git.root.clone() else {
             return;
         };
@@ -175,11 +183,12 @@ impl App {
         }
         let origin = self.git.remotes.iter().find(|r| *r == "origin");
         let Some(remote) = origin.or(self.git.remotes.first()).cloned() else {
-            self.notify(NoticeKind::Warning, t!("git-push-no-remote"));
+            self.offer_github_publish();
             return;
         };
         let (name, publish) = (branch.name, branch.upstream.is_none());
         if self.config.git_confirm_push == Some(false) {
+            self.note_push(&PushSource::Branch(name.clone()));
             let what = t!("git-op-push-branch", name = name.as_str());
             self.git_operate_then(what, move |git, root| {
                 git.push_branch(root, &name, publish)
@@ -312,6 +321,7 @@ impl App {
         expected: Option<String>,
     ) {
         self.remember_push_confirmation(never);
+        self.note_push(&source);
         let what = match &source {
             PushSource::Branch(name) => t!("git-op-push-branch", name = name.as_str()),
             _ => t!("git-op-push").into(),
@@ -409,6 +419,7 @@ impl App {
     /// 按 `intent` 推送当前分支，之后把一并提交了的其他仓库 `others` 推送出去（见
     /// [`push_with_others`]）。
     pub(super) fn run_push_with(&mut self, intent: PushIntent, others: Vec<PathBuf>) {
+        self.note_push(&PushSource::Head);
         let remote = match intent {
             PushIntent::Publish(remote) => Some(remote),
             PushIntent::Push => None,

@@ -72,6 +72,8 @@ impl App {
                 MenuTarget::LogFile(i, path)
             } else if let Some(index) = self.log_branch_context_target(x, y) {
                 MenuTarget::BranchOps(index)
+            } else if let Some((remote, folder)) = self.log_branch_folder_target(x, y) {
+                MenuTarget::BranchFolder(remote, folder)
             } else if let Some(oids) = self.log_range_context_target(x, y) {
                 MenuTarget::LogCommits(oids)
             } else if let Some(oid) = self.log_context_target(x, y) {
@@ -120,6 +122,10 @@ impl App {
             MenuTarget::Tree(path)
         } else if let Some((path, m)) = self.search_context_target(x, y) {
             MenuTarget::SearchResult(path, m)
+        } else if let Some(index) = self.sidebar_branch_context_target(x, y) {
+            MenuTarget::SidebarBranch(index)
+        } else if let Some((remote, folder)) = self.sidebar_branch_folder_target(x, y) {
+            MenuTarget::BranchFolder(remote, folder)
         } else if let Some(index) = self.search_dock_context_target(x, y) {
             MenuTarget::SearchDock(index)
         } else if let Some(value) = self.debug_variable_at(x, y) {
@@ -149,6 +155,8 @@ impl App {
             MenuTarget::LogFile(i, path)
         } else if let Some(index) = self.log_branch_context_target(x, y) {
             MenuTarget::BranchOps(index)
+        } else if let Some((remote, folder)) = self.log_branch_folder_target(x, y) {
+            MenuTarget::BranchFolder(remote, folder)
         } else if let Some(oids) = self.log_range_context_target(x, y) {
             MenuTarget::LogCommits(oids)
         } else if let Some(oid) = self.log_context_target(x, y) {
